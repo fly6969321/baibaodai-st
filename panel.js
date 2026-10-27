@@ -47,8 +47,6 @@ function localize() {
 
 function applyTheme() {
     ball.dataset.theme = panel.dataset.theme = theme;
-    const entry = $('dr-entry-open');
-    if (entry) entry.dataset.theme = theme;
     $('dr-theme').textContent = theme === 'day' ? '🌙' : '☀️';
     prefs.theme = theme;
 }
@@ -589,7 +587,7 @@ function addEntry() {
     if (!host || document.getElementById('dr-entry-open')) return;
     const box = document.createElement('div');
     box.className = 'inline-drawer dr-entry';
-    // 保留扩展列表的标题栏结构，配色跟随百宝袋自己的日夜设置。
+    // 扩展列表入口沿用酒馆标题栏和主题，独立配色仅用于打开后的面板与浮标。
     // 不留展开区，点标题行直接开面板。
     box.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open" role="button" tabindex="0">'
         + '<b>👝 百宝袋</b>'
