@@ -47,6 +47,8 @@ function localize() {
 
 function applyTheme() {
     ball.dataset.theme = panel.dataset.theme = theme;
+    const entry = $('dr-entry-open');
+    if (entry) entry.dataset.theme = theme;
     $('dr-theme').textContent = theme === 'day' ? '🌙' : '☀️';
     prefs.theme = theme;
 }
@@ -587,8 +589,8 @@ function addEntry() {
     if (!host || document.getElementById('dr-entry-open')) return;
     const box = document.createElement('div');
     box.className = 'inline-drawer dr-entry';
-    // 外壳照酒馆其他扩展的标题栏写：同样的类名才跟随酒馆主题，不能省掉 inline-drawer-toggle 与图标。
-    // 区别只是不留展开区，点标题行直接开面板。
+    // 保留扩展列表的标题栏结构，配色跟随百宝袋自己的日夜设置。
+    // 不留展开区，点标题行直接开面板。
     box.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open" role="button" tabindex="0">'
         + '<b>👝 百宝袋</b>'
         + '<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';

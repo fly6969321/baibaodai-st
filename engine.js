@@ -13,7 +13,7 @@ import {
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
 
-export const VERSION = '0.5.18';
+export const VERSION = '0.5.20';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;

@@ -137,7 +137,7 @@ async function runTurn(env, type, opts) {
     head.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     T.ok('回车也能打开面板', document.getElementById('dr-panel').classList.contains('show'));
     const snap = await env.engine.snapshot();
-    T.ok('快照可取', !!snap && snap.version === '0.5.18');
+    T.ok('快照可取且版本与清单一致', !!snap && snap.version === JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version);
     T.ok('诊断显示预设条目检查通过', /预设「如梦织境」条目检查通过/.test(snap.channels.reason), snap.channels.reason);
     document.getElementById('dr-ball').dispatchEvent(new globalThis.window.Event('click'));
     T.ok('点浮标能打开面板', document.getElementById('dr-panel').classList.contains('show'));

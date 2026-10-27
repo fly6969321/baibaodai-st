@@ -21,7 +21,7 @@
 #dr-panel .dr-delivery-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 #dr-panel .dr-delivery-head h5,#dr-panel #dr-draw-categories h5{font-size:12.5px;font-weight:600;margin:0}
 #dr-panel .dr-delivery-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
-#dr-panel .dr-delivery-actions .dr-btn{width:100%;min-width:0;min-height:42px;height:100%;padding:7px 2px;font-size:12px;font-weight:400;line-height:1.35;background:#fff;color:#202024;border:1px solid #ccc;overflow-wrap:anywhere}
+#dr-panel .dr-delivery-actions .dr-btn{width:100%;min-width:0;min-height:42px;height:100%;padding:7px 2px;font-size:12px;font-weight:400;line-height:1.35;background:#fff;color:#202024;border:1px solid var(--dr-action-line);overflow-wrap:anywhere}
 #dr-panel .dr-delivery-actions .dr-btn:active,#dr-panel .dr-delivery-actions .dr-btn.dr-feedback{background:#3b6fd9;color:#fff;border-color:#3b6fd9;opacity:1}
 #dr-panel .dr-delivery-actions .dr-btn:focus-visible{outline:2px solid #3b6fd9;outline-offset:2px}
 #dr-panel #dr-draw-categories{margin-top:10px;padding-top:10px;border-top:1px solid var(--dr-line)}
@@ -51,11 +51,8 @@
 @media(prefers-reduced-motion:reduce){#dr-panel #dr-delivery-toggle::before,#dr-panel #dr-delivery-toggle span,#dr-panel .dr-inventory-chevron{transition:none}}
 #dr-panel h5[data-fold="ear"]{margin-top:18px}#dr-panel .dr-build-actions{display:flex;flex-wrap:nowrap;gap:6px}#dr-panel .dr-build-actions .dr-btn{min-width:0;padding:7px 9px}
 #dr-panel .dr-build-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}#dr-panel .dr-build-actions .dr-btn{padding:7px 1px;font-size:11.5px;overflow-wrap:anywhere}#dr-panel .dr-api-row{display:flex;gap:5px;align-items:center}#dr-panel .dr-api-row select{flex:1 1 auto;min-width:0;width:0}#dr-panel .dr-api-icon{flex:0 0 30px;width:30px;height:30px;padding:0;border-radius:7px;font-size:15px}#dr-panel [hidden]{display:none!important}
-/* 🎬 百宝袋 · 面板
-   尺寸与定位照「小记总结」（Tavo 里验证过的安全区变量 --tavo-inset-*）
-   配色照 Arrebol：夜=暗河红霞（Rose Ink / Powder Rose / Ivory Bloom）
-                   日=晴空粉霞（玫红 / 纸白 / 宝蓝） */
-#dr-ball, #dr-panel {
+/* 百宝袋独立配色，仅由面板的日夜按钮切换。 */
+#dr-ball, #dr-panel, #dr-entry-open {
   --dr-bg: #1c1e24;
   --dr-bg2: #23262e;
   --dr-fg: #e6e6ea;
@@ -67,14 +64,16 @@
   --dr-accent-fg: #0f1a2e;
   --dr-accent-soft: rgba(138, 180, 248, 0.14);
   --dr-btn: #2b2f3a;
+  --dr-action-line: #ccc;
   --dr-ok: #6ec577;
   --dr-err: #e07a72;
   --dr-warn: #d8b24a;
   --dr-dim: #8a8d95;
   --dr-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
   font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+  color-scheme: only dark;
 }
-#dr-ball[data-theme="day"], #dr-panel[data-theme="day"] {
+#dr-ball[data-theme="day"], #dr-panel[data-theme="day"], #dr-entry-open[data-theme="day"] {
   --dr-bg: #fbfaf6;
   --dr-bg2: #f2f0ea;
   --dr-fg: #2a2a2e;
@@ -91,7 +90,62 @@
   --dr-warn: #a8780f;
   --dr-dim: #8a8a90;
   --dr-shadow: 0 10px 34px rgba(0, 0, 0, 0.18);
+  color-scheme: only light;
 }
+/* 酒馆会对所有文字、表单与滚动条应用主题，局部覆盖这些宿主规则。 */
+#dr-ball, #dr-panel, #dr-panel *, #dr-entry-open, #dr-entry-open * {
+  text-shadow: none !important;
+}
+#dr-panel :where(button, input, select, textarea) {
+  font-family: inherit;
+  box-shadow: none;
+  filter: none;
+}
+#dr-panel input[type="checkbox"] {
+  appearance: auto;
+  -webkit-appearance: auto;
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0;
+  border: initial;
+  border-radius: 0;
+  background: initial;
+  color: var(--dr-fg);
+  accent-color: var(--dr-accent);
+  font-size: 13px;
+  outline: none;
+  transform: none;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+#dr-panel input[type="checkbox"]::before,
+#dr-panel input[type="checkbox"]::after { content: none; }
+#dr-panel input[type="checkbox"]:focus-visible { outline: 2px solid var(--dr-accent); outline-offset: 2px; }
+#dr-panel input::placeholder, #dr-panel textarea::placeholder {
+  color: var(--dr-dim) !important;
+  opacity: 1;
+}
+#dr-panel select { appearance: auto; -webkit-appearance: auto; background-image: none; margin: 0; }
+#dr-panel code { background: var(--dr-field); color: var(--dr-fg); border: 1px solid var(--dr-field-line); font-family: ui-monospace, "Courier New", monospace; }
+#dr-panel #dr-delivery-toggle { color: var(--dr-fg); font: inherit; }
+#dr-panel, #dr-panel * { scrollbar-color: var(--dr-dim) var(--dr-bg2); scrollbar-width: thin; }
+#dr-panel ::-webkit-scrollbar { width: 7px; height: 7px; }
+#dr-panel ::-webkit-scrollbar-track { background: var(--dr-bg2); }
+#dr-panel ::-webkit-scrollbar-thumb { background: var(--dr-dim); border: 0; border-radius: 8px; box-shadow: none; }
+:is(#extensions_settings, #extensions_settings2) #dr-entry-open {
+  background: var(--dr-bg2);
+  color: var(--dr-fg);
+  border: 1px solid var(--dr-field-line) !important;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: none;
+  filter: none;
+}
+#dr-entry-open .inline-drawer-icon { color: var(--dr-fg2); }
 /* ---------- 浮标：左侧，可拖 ---------- */
 #dr-ball {
   position: fixed;
@@ -102,6 +156,7 @@
   height: 44px;
   border-radius: 50%;
   background: var(--dr-bg2);
+  color: var(--dr-fg);
   border: 1px solid var(--dr-line);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
   display: flex;
@@ -155,10 +210,10 @@
 }
 #dr-head-l { min-width: 0; }
 #dr-head-t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#dr-head-t small { opacity: .5; font-weight: 400; margin-left: 4px; font-size: 11px; }
+#dr-head-t small { color: var(--dr-dim); opacity: 1; font-weight: 400; margin-left: 4px; font-size: 11px; }
 #dr-head-s { font-size: 11px; color: var(--dr-dim); margin-top: 1px; }
 .dr-head-r { display: flex; gap: 4px; flex: 0 0 auto; }
-.dr-iconbtn {
+#dr-panel .dr-iconbtn {
   width: 27px; height: 27px; padding: 0;
   border-radius: 8px;
   border: 1px solid var(--dr-line);
@@ -174,18 +229,18 @@
   padding: 8px 12px 0;
   flex: 0 0 auto;
 }
-.dr-tab {
+#dr-panel .dr-tab {
   flex: 1;
   padding: 7px 4px;
   border-radius: 9px;
-  border: 1px solid transparent;
+  border: 1px solid var(--dr-action-line);
   background: var(--dr-btn);
   color: var(--dr-fg2);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
 }
-.dr-tab.on {
+#dr-panel .dr-tab.on {
   background: var(--dr-accent-soft);
   border-color: var(--dr-accent);
   color: var(--dr-fg);
