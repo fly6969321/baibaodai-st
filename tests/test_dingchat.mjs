@@ -44,6 +44,32 @@ await test('私聊使用独立连接和模型，延续历史，闲聊不动正�
     assert.match(calls.at(-1).body.messages[1].content, /他刚才真的很嘴硬/);
 });
 
+await test('普通中文与 Markdown 直接私聊，混合文本中的指令不执行', async () => {
+    const before = state().dingTurns.length;
+    plan.reply = '确实有点直白。\n\n- **停一下**，让他先开口。';
+    await chat('这么说也太直白了吧？');
+    assert.equal(state().dingTurns.at(-1).assistant, plan.reply);
+    assert.equal(state().dingTurns.length, before + 1);
+    plan.reply = '举个例子：\n' + JSON.stringify({ reply: '可以这样安排', direction: once('样例不应生效') });
+    await chat('举个例子？');
+    assert.equal(state().dingTurns.at(-1).assistant, '可以这样安排');
+    assert.match(state().dingTurns.at(-1).receipt, /未执行/);
+    assert.equal(state().chatCue, undefined);
+    plan.reply = '{"reply":"先让他停一拍。","direction":null,}';
+    await chat('你接着说'); assert.equal(state().dingTurns.at(-1).assistant, '先让他停一拍。');
+    assert.equal(state().chatCue, undefined);
+    plan.reply = '123'; await chat('你会数数吗'); assert.equal(state().dingTurns.at(-1).assistant, '123');
+});
+await test('聊天记录的列表、加粗、段落和引用均按文档结构显示', async () => {
+    const { formatReply } = await import('../chat-format.js');
+    const body = formatReply('接着聊。\n\n- **第二，让他先说**：别点破。\n- 再等一拍。\n\n> 开门了吗？\n\n<img> 作为文字。');
+    assert.equal(body.querySelector('strong').textContent, '第二，让他先说');
+    assert.equal(body.querySelectorAll('li').length, 2);
+    assert.equal(body.querySelector('blockquote').textContent, '开门了吗？');
+    assert.equal(body.querySelectorAll('p').length, 2);
+    assert.equal(body.querySelector('img'), null);
+});
+
 await test('无需预设宏，只在匹配的主请求投送；空停止保留，成功后撤下', async () => {
     answer(once('门外响起两声叩门。')); await chat('下一轮让人敲门');
     const prompt = await beginGeneration(env, 'normal', { userText: '谁在门外？' });

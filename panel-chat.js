@@ -1,18 +1,32 @@
+import { formatReply } from './chat-format.js';
+
 export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit }) {
     const dialog = $('dr-chat-dialog'), input = $('dr-chat-input'), log = $('dr-chat-log');
     let sending = null, modelRequest = 0, drawn = '', context = null;
 
     function bubble(who, text, receipt) {
-        const row = document.createElement('p'), label = document.createElement('small');
+        const row = document.createElement('article'), label = document.createElement('small');
         label.textContent = who === 'user' ? '你' : '小叮当';
         row.dataset.speaker = who;
-        row.append(label, document.createTextNode(text));
+        label.className = 'dr-chat-speaker';
+        row.append(label);
+        if (who === 'assistant') row.append(formatReply(text));
+        else { const message = document.createElement('p'); message.textContent = text; row.append(message); }
         if (receipt) { const result = document.createElement('small'); result.className = 'dr-chat-receipt'; result.textContent = receipt; row.append(result); }
         return row;
     }
 
-    function close() { if (dialog.open) dialog.close(); }
+    const settings = $('dr-chat-settings'), toggle = $('dr-chat-settings-toggle');
+    function showSettings(show) { settings.hidden = !show; toggle.setAttribute('aria-expanded', String(show)); }
+    on(toggle, 'click', () => showSettings(settings.hidden));
+    function close() { if (dialog.open) dialog.close(); showSettings(false); }
 
+    function resizeInput() {
+        input.style.height = 'auto';
+        input.style.height = Math.min(105, Math.max(36, input.scrollHeight)) + 'px';
+    }
+    on(input, 'input', resizeInput);
+    let shownTurns = -1;
     function render(r) {
         if (context !== r.chatId) {
             close(); input.value = ''; sending = null; drawn = ''; context = r.chatId;
@@ -27,20 +41,29 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         const turns = r.state.dingTurns || [], sig = JSON.stringify([turns, sending?.text]);
         $('dr-chat-empty').hidden = turns.length > 0 || !!sending;
         if (sig !== drawn) {
+            const opening = drawn === '';
+            const follow = opening || log.scrollHeight - log.clientHeight - log.scrollTop < 96;
+            const previousTop = log.scrollTop;
             drawn = sig;
             const rows = [];
             for (const t of turns) rows.push(bubble('user', t.user), bubble('assistant', t.assistant, t.receipt));
             if (sending && turns.length === sending.priorCount) rows.push(bubble('user', sending.text));
             log.replaceChildren(...rows);
-            log.scrollTop = log.scrollHeight;
+            if (follow && !opening && turns.length > shownTurns && log.lastElementChild?.dataset.speaker === 'assistant') {
+                // A long new reply should open at its first line.
+                const top = log.lastElementChild.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop;
+                log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, top - 10);
+            } else log.scrollTop = (follow || (sending && turns.length === sending.priorCount)) ? log.scrollHeight : previousTop;
+            shownTurns = turns.length;
         }
         if (!r.cfg.coordEnabled) msg('dr-chat-status', '请先启用场外小叮当', 'warn');
     }
 
     on($('dr-chat-open'), 'click', () => {
         if (!getChat() || dialog.open) return;
-        dialog.showModal(); drawn = '';
-        render(app().snapshot()); input.focus();
+        dialog.showModal(); drawn = ''; resizeInput();
+        render(app().snapshot());
+        if (window.matchMedia?.('(pointer:fine)').matches) input.focus();
     });
     on($('dr-chat-close'), 'click', close);
     on($('dr-chat-reuse'), 'change', () => { $('dr-chat-connection').hidden = $('dr-chat-reuse').checked; });
@@ -81,7 +104,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         e.preventDefault();
         if (sending || !input.value.trim() || !getChat()) return;
         const request = { chatId: getChat(), text: input.value.trim(), priorCount: app().snapshot().state.dingTurns?.length || 0 };
-        sending = request; input.value = '';
+        sending = request; input.value = ''; resizeInput();
         render(app().snapshot()); msg('dr-chat-status', '小叮当正在回复…');
         try {
             await app().sendDingChat(request.text, request.chatId);
@@ -89,7 +112,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         } catch (error) {
             if (sending === request) {
                 input.value = input.value ? request.text + '\n' + input.value : request.text;
-                msg('dr-chat-status', error.message || String(error), 'err');
+                resizeInput(); msg('dr-chat-status', error.message || String(error), 'err');
             }
         } finally {
             if (sending === request) { sending = null; render(app().snapshot()); }
