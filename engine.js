@@ -13,7 +13,7 @@ import {
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
 
-export const VERSION = '0.5.21';
+export const VERSION = '0.6.0';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -73,8 +73,9 @@ async function coordinator(s, round, ms, job, extra) {
     if (!text) throw Error('场外小叮当返回空内容');
     if (Array.from(text).length > 350) text = Array.from(text).slice(0, 349).join('') + '…';
     await change(next => {
-        if (next.revision !== s.revision) throw Error('场外小叮当期间状态已变化，未覆盖新状态');
+        if (next.revision !== s.revision || next.chatCue?.id !== s.chatCue?.id) throw Error('场外小叮当期间状态已变化，未覆盖新状态');
         next.coordText = text; next.coordAt = round;
+        next.chatCue = null;
         if (next.coordExtra === usedExtra) next.coordExtra = '';
         next.coordLog.push({ t: Date.now(), text }); next.coordLog = next.coordLog.slice(-5); next.ngSuggested = false;
     }, job);
@@ -86,7 +87,11 @@ async function pipeline(event, job) {
     const ms = H.messages(), anchor = H.anchorOf(ms);
     if (!config.chimeEnabled && !config.coordEnabled) return;
     const checked = checkChannels(event.type);
-    if (!checked.chime && !checked.coord) throw Error(checked.reason);
+    if (!checked.chime && !checked.coord) {
+        // Private chat directions are sent directly with the main completion.
+        if (!config.chimeEnabled && readState().chatCue && !config.coordPatrol) { setDiagnostic(''); return; }
+        throw Error(checked.reason);
+    }
     const chime = checked.chime, coord = checked.coord;
     await validatePoolSource(job, ms);
     await bindPool(job, chime);
@@ -108,7 +113,7 @@ async function pipeline(event, job) {
         try { await draw(s, round, ms, job, false); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job); s = readState();
-    if (coord && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
+    if (coord && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
         try { await coordinator(s, round, ms, job); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job);
@@ -281,7 +286,7 @@ export const app = {
         archiveActive(s, fulfilled ? 'fulfilled' : 'retired');
         s.floatStage = 'done'; s.activeCards = []; s.floatCard = null;
     }),
-    clearCoord: () => localEdit(s => { s.coordText = ''; }),
+    clearCoord: () => localEdit(s => { s.coordText = ''; s.chatCue = null; }),
     resync: () => manual('resync', async (s, n, ms, j) => {
         await change(next => { next.lastDrawAt = n; next.coordAt = n; }, j);
         return { ok: true, round: n };

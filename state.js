@@ -146,7 +146,7 @@ export function chimeText(s) {
 }
 
 export function coordText(s) {
-    if (!config.coordEnabled || !s.coordText) return '';
+    if (!config.coordEnabled || s.chatCue || !s.coordText) return '';
     return '【幕后场外小叮当｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText, 1200);
 }
 
@@ -204,10 +204,11 @@ export function change(fn, job) {
 export async function startJob(kind, generationId) {
     const key = H.chatKey(); if (!key) throw Error('当前没有可用聊天');
     if (savingCount()) throw Error('接口设置正在保存，请稍后再试');
-    if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key))) throw Error('百宝袋正在处理，请稍后再试');
+    if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key)
+        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('百宝袋正在处理，请稍后再试');
     const controller = new AbortController();
     const j = {
-        connections: { chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')) },
+        connections: { chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
         kind, chatId: key, epoch, generationId: generationId || '', cancelled: false,
         controller, signal: controller.signal, deadline: Date.now() + config.prepareTimeout * 1000,
     };

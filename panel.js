@@ -1,9 +1,10 @@
 import { t } from './text.js';
+import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
 
 const PREFS_KEY = 'com.fly6969321.director.panel.v1';
 
-let panel = null, ball = null, relayUI = null;
+let panel = null, ball = null, relayUI = null, chatUI = null;
 let cleanups = [], disposed = false, refreshId = 0, currentChat = null, snap = null;
 const dirty = new Set(), inputRevision = new Map();
 let pending = 0, poll = null, pollCount = 0;
@@ -249,7 +250,7 @@ function render(r) {
     $('dr-stage').textContent = manualCards.length && s.floatStage === 'faded' ? t('repair.fade') : '';
     cards($('dr-face'), manualCards);
     $('dr-close-card').disabled = !manualCards.length || !!r.busy || pending > 0;
-    $('dr-coord-text').textContent = s.coordText || t('ui.noCoord');
+    $('dr-coord-text').textContent = s.chatCue?.text || s.coordText || t('ui.noCoord');
     const changingDelivery = deliveryIntent && deliveryIntent.chatId === r.chatId;
     $('dr-delivery-toggle').setAttribute('aria-checked', String(changingDelivery ? deliveryIntent.enabled : !!c.chimeEnabled && !s.paused));
     $('dr-delivery-toggle').setAttribute('aria-busy', String(!!changingDelivery));
@@ -267,6 +268,7 @@ function render(r) {
     $('dr-pool-use-context').closest('label').hidden = c.chimeMode !== 'pool';
     panel.querySelectorAll('[data-pool-only]').forEach(e => { e.hidden = c.chimeMode !== 'pool'; });
     panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = c.chimeMode === 'pool'; });
+    chatUI.render(r);
     relayUI.renderRelays(c);
     ['chime', 'coord'].forEach(kind => {
         const sig = relayUI.signatureOf(kind);
@@ -624,6 +626,7 @@ export async function mountPanel() {
         isDisposed: () => disposed,
     });
 
+    chatUI = createChatUI({ $, on, app, msg, saveFields, recordEdit, getChat: () => currentChat });
     bind();
     addEntry();
     localize();
@@ -634,6 +637,7 @@ export async function mountPanel() {
     else clampAll();
 
     window.__baobaodaiPanelDispose = () => {
+        chatUI.close();
         closeResetDialog();
         closeRealignDialog();
         disposed = true; clearInterval(poll);

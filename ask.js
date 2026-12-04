@@ -13,9 +13,9 @@ export async function ask(job, kind, prompt, body, options) {
             timeout: seconds,
             signal: job.signal,
             maxTokens: options.maxTokens || (kind === 'coord' ? 1200 : 1800),
-            temperature: kind === 'coord' ? 0.6 : 0.95,
+            temperature: kind === 'chime' ? 0.95 : 0.6,
             allowPartial: options.allowPartial,
-            missing: kind === 'coord' ? '场外小叮当 API 地址或模型未配置' : '创意空投机 API 地址或模型未配置',
+            missing: kind === 'chat' ? '请先配置小叮当的聊天模型' : kind === 'coord' ? '场外小叮当 API 地址或模型未配置' : '创意空投机 API 地址或模型未配置',
         }),
         job.cancelPromise,
     ]);

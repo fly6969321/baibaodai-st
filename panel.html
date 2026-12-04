@@ -75,7 +75,8 @@
     <div class="dr-page" id="dr-page-coord">
       <section class="dr-pane" id="dr-coord-controls"><h5 data-dr-i18n="layout.coord"></h5>
         <div class="dr-row">
-          <button type="button" class="dr-btn pri" id="dr-coord-run"><span data-dr-i18n="repair.label.45"></span></button>
+          <button type="button" class="dr-btn pri" id="dr-chat-open">和小叮当聊聊</button>
+          <button type="button" class="dr-btn" id="dr-coord-run"><span data-dr-i18n="repair.label.45"></span></button>
           <label class="dr-sw"><input type="checkbox" id="dr-coord-on"> <span data-dr-i18n="repair.label.5"></span></label>
         </div>
         <div class="dr-msg" id="dr-msg3"></div>
@@ -109,5 +110,23 @@
         </div>
       </section></div>
   </div>
+<dialog id="dr-chat-dialog" aria-labelledby="dr-chat-title">
+  <div class="dr-chat-head"><span class="dr-chat-icon" aria-hidden="true">叮</span><div class="dr-chat-name"><strong id="dr-chat-title">场外小叮当</strong><small id="dr-chat-model-name"></small></div><button class="dr-btn sm" type="button" id="dr-chat-close" aria-label="关闭私聊">×</button></div>
+  <details id="dr-chat-settings"><summary>聊天模型</summary>
+    <label class="dr-sw"><input type="checkbox" id="dr-chat-reuse" data-config="chatUseCoord">沿用场外调度的连接和模型</label>
+    <div id="dr-chat-connection">
+      <label class="dr-field">API 地址<input type="url" id="dr-chat-url" data-config="chatApiUrl" placeholder="https://relay.example/v1"></label>
+      <label class="dr-field">密钥<input type="password" id="dr-chat-key" data-config="chatApiKey" autocomplete="off"></label>
+      <label class="dr-field">模型 ID<input id="dr-chat-model" data-config="chatModel" autocomplete="off"></label>
+      <select id="dr-chat-model-list" aria-label="可用的聊天模型" hidden></select><button class="dr-btn sm" type="button" id="dr-chat-models">拉取可用模型</button>
+    </div>
+    <button class="dr-btn sm" type="button" id="dr-chat-settings-save">保存聊天模型</button>
+    <div class="dr-msg" id="dr-chat-config-msg" role="status"></div>
+  </details>
+  <div id="dr-chat-empty"><strong>想聊聊刚才那一幕？</strong><p>也可以直接告诉我，下一幕怎么走。</p></div>
+  <div id="dr-chat-log" role="log" aria-label="本局私聊记录"></div>
+  <div id="dr-chat-status" class="dr-msg" role="status"></div>
+  <form id="dr-chat-form"><textarea id="dr-chat-input" aria-label="发给小叮当" placeholder="和小叮当说点什么…" rows="2" maxlength="8000"></textarea><button type="submit" class="dr-btn pri" id="dr-chat-send">发送 ↑</button></form>
+</dialog>
 <dialog id="dr-realign-dialog" aria-modal="true" aria-labelledby="dr-realign-title" aria-describedby="dr-realign-counts dr-realign-description"><h3 id="dr-realign-title" data-dr-i18n="pool.realignTitle"></h3><p id="dr-realign-counts"></p><p id="dr-realign-description" data-dr-i18n="pool.realignPrompt"></p><div class="dr-reset-actions"><button type="button" class="dr-btn" id="dr-realign-cancel" data-dr-i18n="pool.realignCancel" autofocus=""></button><button type="button" class="dr-btn pri" id="dr-realign-accept" data-dr-i18n="pool.realignAccept"></button></div></dialog>
 <dialog id="dr-reset-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dr-reset-title" aria-describedby="dr-reset-description"><h3 id="dr-reset-title" data-dr-i18n="pool.resetTitle"></h3><p id="dr-reset-description" data-dr-i18n="pool.resetPrompt"></p><div class="dr-reset-actions"><button type="button" class="dr-btn" id="dr-reset-cancel" data-dr-i18n="pool.resetCancel" autofocus=""></button><button type="button" class="dr-btn danger" id="dr-reset-accept" data-dr-i18n="pool.resetAccept"></button></div></dialog></div>

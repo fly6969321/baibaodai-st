@@ -1,7 +1,8 @@
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, setDiagnostic } from './state.js';
+import { CHIME_VAR, setDiagnostic, epoch } from './state.js';
+import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 
 const SKIP_TYPES = ['impersonate', 'quiet'];
 const REROLL_TYPES = ['regenerate', 'swipe'];
@@ -94,6 +95,14 @@ function onRequestReady(data) {
     // 绑定首个匹配的主请求对象，后续辅助请求不能覆盖，后续监听器对messages
     // 的替换则仍反映在该对象上，结算时核验的就是实际发出的payload。
     current.request = data;
+    const cue = currentChatCue();
+    if (cue) {
+        // Keep the provider's final user message or assistant prefill in place.
+        const firstTurn = data.messages.findIndex(m => m.role !== 'system');
+        data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, { role: 'system', content: cue.prompt });
+        current.chatCue = cue;
+        current.cueEpoch = epoch;
+    }
 }
 
 function onReply(index, type) {
@@ -139,6 +148,9 @@ async function completeGeneration(stopped) {
         setDiagnostic('本轮最终请求没有包含创意空投变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason });
+    if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
+        await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
+    }
     if (current.chatId === H.chatKey()) remember(true);
 }
 
@@ -190,6 +202,7 @@ function register() {
 
 async function start() {
     if (!H.hasCtx()) { setTimeout(start, 400); return; }
+    app.sendDingChat = (message, chatId) => sendDingChat(message, chatId, () => !!active && !active.ended);
     window.__baobaodaiApp = app;
     globalThis.baobaodaiGenerationInterceptor = generationInterceptor;
     try { register(); } catch (e) { H.toast('error', '百宝袋接入酒馆事件失败：' + (e.message || e)); return; }

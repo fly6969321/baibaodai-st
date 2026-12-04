@@ -387,3 +387,48 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 /* Keep the original two-tab layout; constrain controls inside Tavo's safe content area. */
 #dr-panel-body{min-height:0}#dr-panel-head,#dr-tabs{flex-shrink:0}#dr-panel input,#dr-panel select,#dr-panel textarea{max-width:100%;min-width:0}#dr-panel code{font-size:11px;overflow-wrap:anywhere}.dr-note{font-size:11px;line-height:1.65;color:var(--dr-fg2);overflow-wrap:anywhere;margin:6px 0}.dr-event+.dr-event{border-top:1px dashed var(--dr-line);margin-top:9px;padding-top:9px}.dr-event strong{color:var(--dr-fg)}.dr-event{min-width:0;overflow-wrap:anywhere}.dr-event p{margin:5px 0}.dr-event small{color:var(--dr-dim)}#dr-panel button:disabled{opacity:.55}#dr-panel [hidden]{display:none!important}#dr-panel :focus-visible,#dr-ball:focus-visible{outline:2px solid var(--dr-accent);outline-offset:2px}
 #dr-panel select{width:100%;min-width:0}#dr-panel .dr-field input[type=search]{width:100%}
+
+#dr-panel #dr-chat-dialog {
+  position: fixed; inset: 0; margin: auto;
+  width: min(500px, calc(100vw - 20px)); height: min(650px, calc(100dvh - 24px));
+  max-width: 100%; max-height: 100dvh; box-sizing: border-box; padding: 0;
+  border: 1px solid var(--dr-line); border-radius: 18px;
+  background: var(--dr-bg); color: var(--dr-fg); font: inherit; box-shadow: var(--dr-shadow);
+}
+#dr-chat-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+#dr-chat-dialog [hidden] { display: none !important; }
+#dr-chat-dialog::backdrop { background: rgb(13 21 39 / 42%); }
+#dr-chat-dialog .dr-chat-head { display: flex; align-items: center; gap: 12px; padding: 17px 18px; border-bottom: 1px solid var(--dr-line); }
+#dr-chat-dialog .dr-chat-icon {
+  display: grid; place-items: center; flex: 0 0 38px; height: 38px; border-radius: 12px 12px 12px 4px;
+  font-weight: 700; font-size: 18px; color: var(--dr-accent-fg); background: var(--dr-accent);
+}
+#dr-chat-dialog .dr-chat-name { flex: 1; min-width: 0; }
+#dr-chat-title { font-size: 17px; }
+#dr-chat-model-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dr-fg2); font-size: 12px; }
+#dr-chat-dialog #dr-chat-close { font-size: 23px; width: 36px; height: 36px; padding: 0; }
+#dr-chat-settings { padding: 0 18px; max-height: 45%; overflow-y: auto; border-bottom: 1px solid var(--dr-line); }
+#dr-chat-settings[open] { padding-bottom: 12px; }
+#dr-chat-settings summary { cursor: pointer; padding: 9px 0; color: var(--dr-fg2); font-size: 13px; }
+#dr-chat-empty { margin: auto 16px 0; padding: 28px 4px 12px; text-align: center; color: var(--dr-fg2); }
+#dr-chat-empty strong { color: var(--dr-fg); font-size: 16px; }
+#dr-chat-empty p { margin: 6px 0; font-size: 13px; }
+#dr-chat-log { flex: 1; min-height: 30px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+#dr-chat-log:empty { flex: 0 1 40%; }
+#dr-chat-log p {
+  width: fit-content; max-width: 88%; box-sizing: border-box; margin: 0 0 13px; padding: 9px 12px;
+  color: var(--dr-fg); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: 14px;
+}
+#dr-chat-log [data-speaker=user] { margin-left: auto; border-radius: 13px 13px 4px 13px; background: var(--dr-accent-soft); }
+#dr-chat-log [data-speaker=assistant] { border: 1px solid var(--dr-line); border-radius: 13px 13px 13px 4px; background: var(--dr-bg2); }
+#dr-chat-log small { display: block; color: var(--dr-fg2); margin-bottom: 3px; font-size: 11px; }
+#dr-chat-log .dr-chat-receipt { border-top: 1px solid var(--dr-line); padding-top: 6px; margin-top: 7px; color: var(--dr-fg2); font-size: 12px; }
+#dr-chat-status { margin: 0 16px; }
+#dr-chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--dr-line); }
+#dr-chat-form textarea {
+  flex: 1; min-width: 0; max-height: 120px; margin: 0; padding: 8px 11px;
+  border-radius: 12px; border: 1px solid var(--dr-line); background: var(--dr-bg2); color: var(--dr-fg);
+  font: inherit; font-size: 16px; resize: none; box-sizing: border-box;
+}
+#dr-chat-form textarea:focus-visible { outline: 2px solid var(--dr-accent); outline-offset: 1px; }
+#dr-chat-form .dr-btn { min-height: 40px; }

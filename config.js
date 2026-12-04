@@ -14,6 +14,7 @@ export const DEFAULTS = {
     coordPreset: COORD_PROMPT,
     eyeApiUrl: '', eyeApiKey: '', eyeModel: 'deepseek-chat',
     coordApiUrl: '', coordApiKey: '', coordModel: '', coordUseEye: true,
+    chatUseCoord: true, chatApiUrl: '', chatApiKey: '', chatModel: '',
 };
 
 export let config = Object.assign({}, DEFAULTS);
@@ -25,7 +26,7 @@ function bool(x, d) { return x === undefined ? d : x === true || x === 'true' ||
 
 export function normalizeCfg(raw) {
     const c = Object.assign({}, DEFAULTS, raw || {});
-    ['chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
+    ['chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.chimeMode = c.poolModeVersion === 1 && raw && raw.poolModeVersion === 1 && raw.chimeMode === 'dynamic' ? 'dynamic' : 'pool';
     c.poolModeVersion = 1;
     c.chimeN = int(c.chimeN, 5, 1, 50); c.chimeCandidates = int(c.chimeCandidates, 3, 2, 5);
@@ -34,7 +35,7 @@ export function normalizeCfg(raw) {
     c.chimeTimeout = int(c.chimeTimeout, 35, 5, 120); c.coordTimeout = int(c.coordTimeout, 45, 5, 120);
     c.prepareTimeout = int(c.prepareTimeout, 80, 10, 180);
     if (['half', 'once', 'stay'].indexOf(c.chimeLifeMode) < 0) c.chimeLifeMode = 'half';
-    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
+    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
     c.coordPreset = String(String(c.coordPreset || '').trim() && c.coordPreset !== LEGACY_COORD_PROMPT ? c.coordPreset : COORD_PROMPT);
     ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults', 'poolUseContext'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
@@ -89,6 +90,10 @@ export function loadCfg() { config = readCfg(); return config; }
 
 export function apiConfig(kind, source) {
     const c = source || config;
+    if (kind === 'chat') {
+        if (c.chatUseCoord) return apiConfig('coord', c);
+        return { url: c.chatApiUrl, key: c.chatApiKey, model: c.chatModel, timeout: c.coordTimeout };
+    }
     if (c.relaySchemaVersion === 1) {
         const reuse = kind === 'coord' && c.coordUseEye, prefix = kind === 'chime' || reuse ? 'eye' : 'coord';
         const p = c.relayProfiles.find(x => x.id === c[prefix + 'RelayId']);
@@ -148,6 +153,7 @@ export function saveCfg(patch) {
             if (p.url) relayBase(p.url);
         });
         Object.assign(next, patch);
+        if (patch.chatApiUrl) relayBase(patch.chatApiUrl);
         if ('poolDrawCategory' in patch && !('poolDrawCategories' in patch)) delete next.poolDrawCategories;
     }, expected);
 }
