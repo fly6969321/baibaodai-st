@@ -1,6 +1,6 @@
 import { readRawCfg, writeRawCfg, cut, clone } from './host.js';
 import { relayBase, clearDirectCache } from './relay.js';
-import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT } from './prompts.js';
+import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT } from './prompts.js';
 
 export const DEFAULTS = {
     chimeMode: 'pool', poolModeVersion: 1, poolAutoInit: false, poolTotalCount: 200,
@@ -14,6 +14,7 @@ export const DEFAULTS = {
     coordPreset: COORD_PROMPT,
     eyeApiUrl: '', eyeApiKey: '', eyeModel: 'deepseek-chat',
     coordApiUrl: '', coordApiKey: '', coordModel: '', coordUseEye: true,
+    rainUseEye: true, rainRelayId: '', rainModel: '', rainPrompt: RAIN_PROMPT, rainReference: '',
     chatUseCoord: true, chatApiUrl: '', chatApiKey: '', chatModel: '',
 };
 
@@ -26,7 +27,7 @@ function bool(x, d) { return x === undefined ? d : x === true || x === 'true' ||
 
 export function normalizeCfg(raw) {
     const c = Object.assign({}, DEFAULTS, raw || {});
-    ['chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
+    ['chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord', 'rainUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.chimeMode = c.poolModeVersion === 1 && raw && raw.poolModeVersion === 1 && raw.chimeMode === 'dynamic' ? 'dynamic' : 'pool';
     c.poolModeVersion = 1;
     c.chimeN = int(c.chimeN, 5, 1, 50); c.chimeCandidates = int(c.chimeCandidates, 3, 2, 5);
@@ -35,7 +36,9 @@ export function normalizeCfg(raw) {
     c.chimeTimeout = int(c.chimeTimeout, 35, 5, 120); c.coordTimeout = int(c.coordTimeout, 45, 5, 120);
     c.prepareTimeout = int(c.prepareTimeout, 80, 10, 180);
     if (['half', 'once', 'stay'].indexOf(c.chimeLifeMode) < 0) c.chimeLifeMode = 'half';
-    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
+    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel', 'rainModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
+    c.rainPrompt = String(c.rainPrompt || '').trim() || RAIN_PROMPT;
+    c.rainReference = String(c.rainReference || '').trim();
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
     c.coordPreset = String(String(c.coordPreset || '').trim() && c.coordPreset !== LEGACY_COORD_PROMPT ? c.coordPreset : COORD_PROMPT);
     ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
@@ -76,12 +79,14 @@ export function normalizeRelays(c) {
         ids.add(p.id);
         return { id: p.id, name: cut(p.name || '未命名中转', 80), url: String(p.url || '').trim(), key: String(p.key || '').trim(), model: String(p.model || '').trim() };
     });
-    ['eyeRelayId', 'coordRelayId'].forEach(k => { c[k] = String(c[k] || ''); if (c[k] && !ids.has(c[k])) throw Error('模块绑定的中转不存在，请修复配置'); });
+    ['eyeRelayId', 'coordRelayId', 'rainRelayId'].forEach(k => { c[k] = String(c[k] || ''); if (c[k] && !ids.has(c[k])) throw Error('模块绑定的中转不存在，请修复配置'); });
     c.relayRevision = Number.isSafeInteger(c.relayRevision) && c.relayRevision >= 0 ? c.relayRevision : 0;
     const eye = c.relayProfiles.find(p => p.id === c.eyeRelayId);
     const coord = c.relayProfiles.find(p => p.id === c.coordRelayId);
     c.eyeApiUrl = eye ? eye.url : ''; c.eyeApiKey = eye ? eye.key : '';
     c.coordApiUrl = coord ? coord.url : ''; c.coordApiKey = coord ? coord.key : '';
+    const rain = c.relayProfiles.find(p => p.id === c.rainRelayId);
+    c.rainApiUrl = rain?.url || ''; c.rainApiKey = rain?.key || '';
     return c;
 }
 
@@ -94,6 +99,10 @@ export function loadCfg() { config = readCfg(); return config; }
 
 export function apiConfig(kind, source) {
     const c = source || config;
+    if (kind === 'rain') {
+        if (c.rainUseEye !== false) return apiConfig('chime', c);
+        return { url: c.rainApiUrl, key: c.rainApiKey, model: c.rainModel, timeout: c.chimeTimeout };
+    }
     if (kind === 'chat') {
         if (c.chatUseCoord) return apiConfig('coord', c);
         return { url: c.chatApiUrl, key: c.chatApiKey, model: c.chatModel, timeout: c.coordTimeout };
@@ -113,7 +122,10 @@ export function apiConfig(kind, source) {
     return { url: c.eyeApiUrl, key: c.eyeApiKey, model: c.eyeModel, timeout: c.chimeTimeout };
 }
 
-function relayKind(kind) { if (kind !== 'chime' && kind !== 'coord') throw Error('未知接口类型'); return kind === 'chime' ? 'eye' : 'coord'; }
+function relayKind(kind) {
+    if (!['chime', 'coord', 'rain'].includes(kind)) throw Error('未知接口类型');
+    return kind === 'chime' ? 'eye' : kind;
+}
 function newRelayId() { return 'relay-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
 
 let cfgQueue = Promise.resolve();
@@ -143,18 +155,19 @@ export function saveCfg(patch) {
     const expected = patch.expectedRevision; delete patch.expectedRevision;
     return commitCfg(next => {
         if (Object.keys(patch).some(k => /^relay|RelayId$/.test(k) || k === 'eyeRelayId' || k === 'coordRelayId')) throw Error('中转站请使用专用保存/选择操作');
-        ['eye', 'coord'].forEach(prefix => {
+        ['eye', 'coord', 'rain'].forEach(prefix => {
             const urlKey = prefix + 'ApiUrl', keyKey = prefix + 'ApiKey';
             if (!(urlKey in patch) && !(keyKey in patch)) return;
             let p = next.relayProfiles.find(x => x.id === next[prefix + 'RelayId']);
             if (!p) {
-                p = { id: newRelayId(), name: prefix === 'eye' ? '创意空投机中转' : '场外小叮当中转', url: '', key: '', model: '' };
+                p = { id: newRelayId(), name: { eye: '创意空投机中转', coord: '场外小叮当中转', rain: '剧情现写中转' }[prefix], url: '', key: '', model: '' };
                 next.relayProfiles.push(p); next[prefix + 'RelayId'] = p.id;
             }
             if (urlKey in patch && String(patch[urlKey]).trim() !== p.url && p.key && !(keyKey in patch)) throw Error('更换地址时必须明确填写密钥（允许留空），不会把旧站密钥自动带到新站');
             if (urlKey in patch) p.url = String(patch[urlKey] || '').trim();
             if (keyKey in patch) p.key = String(patch[keyKey] || '').trim();
             if (p.url) relayBase(p.url);
+            if (prefix === 'rain') next.rainUseEye = false;
         });
         Object.assign(next, patch);
         if (patch.chatApiUrl) relayBase(patch.chatApiUrl);
@@ -178,7 +191,7 @@ export function saveRelay(kind, draft) {
         }
         Object.assign(p, { name, url, key, model });
         next[prefix + 'RelayId'] = p.id; next[prefix + 'Model'] = model;
-        if (kind === 'coord') next.coordUseEye = false;
+        if (kind !== 'chime') next[prefix + 'UseEye'] = false;
     }, draft.expectedRevision);
 }
 
@@ -187,13 +200,13 @@ export function selectRelay(kind, id, model, expectedRevision) {
     return commitCfg(next => {
         const p = next.relayProfiles.find(x => x.id === id); if (!p) throw Error('中转站不存在');
         next[prefix + 'RelayId'] = id; next[prefix + 'Model'] = model === undefined ? p.model : String(model).trim();
-        if (kind === 'coord') next.coordUseEye = false;
+        if (kind !== 'chime') next[prefix + 'UseEye'] = false;
     }, expectedRevision);
 }
 
 export function removeRelay(id, expectedRevision) {
     return commitCfg(next => {
-        if (next.eyeRelayId === id || next.coordRelayId === id) throw Error('此中转仍被模块绑定，请先切换模块中转，再删除');
+        if (next.eyeRelayId === id || next.coordRelayId === id || next.rainRelayId === id) throw Error('此中转仍被模块绑定，请先切换模块中转，再删除');
         if (!next.relayProfiles.some(p => p.id === id)) throw Error('中转站不存在');
         next.relayProfiles = next.relayProfiles.filter(p => p.id !== id);
     }, expectedRevision);
@@ -206,7 +219,7 @@ export function repairRelays(confirmed) {
         const raw = readRawCfg();
         const revision = Number.isSafeInteger(raw.relayRevision) && raw.relayRevision >= 0 ? raw.relayRevision : 0;
         raw.relaySchemaVersion = 1; raw.relayProfiles = []; raw.relayRevision = revision + 1;
-        raw.eyeRelayId = ''; raw.coordRelayId = '';
+        raw.eyeRelayId = ''; raw.coordRelayId = ''; raw.rainRelayId = ''; raw.rainUseEye = true;
         raw.eyeApiUrl = ''; raw.eyeApiKey = ''; raw.coordApiUrl = ''; raw.coordApiKey = '';
         const next = normalizeCfg(raw);
         configSaving++; hooks.cancelAll();
@@ -217,6 +230,6 @@ export function repairRelays(confirmed) {
     });
 }
 
-export function getDefaultPrompts() { return { poolPrompt: POOL_PROMPT, coordPreset: COORD_PROMPT }; }
+export function getDefaultPrompts() { return { poolPrompt: POOL_PROMPT, coordPreset: COORD_PROMPT, rainPrompt: RAIN_PROMPT }; }
 export function faultText() { return configFault; }
 export function savingCount() { return configSaving; }

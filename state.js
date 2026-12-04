@@ -251,7 +251,7 @@ export async function startJob(kind, generationId) {
         && (j.kind === 'chat') === (kind === 'chat'))) throw Error('百宝袋正在处理，请稍后再试');
     const controller = new AbortController();
     const j = {
-        connections: { chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
+        connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
         kind, chatId: key, epoch, generationId: generationId || '', cancelled: false,
         controller, signal: controller.signal, deadline: Date.now() + config.prepareTimeout * 1000,
     };

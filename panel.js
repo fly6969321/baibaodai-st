@@ -1,4 +1,4 @@
-import { usesPool } from './config.js';
+import { apiConfig, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTexts } from './rain.js';
 import { t } from './text.js';
 import { createChatUI } from './panel-chat.js';
@@ -13,7 +13,7 @@ let pending = 0, poll = null, pollCount = 0;
 let deliveryIntent = null, resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
 let poolPage = 0, poolInventoryVisible = false, poolCategory = 'plot';
-let prefs = {}, theme = 'day', switchingMode = false;
+let prefs = {}, theme = 'day', switchingMode = false, managingTags = false;
 
 function $(id) { return document.getElementById(id); }
 function app() { return window.__baobaodaiApp; }
@@ -234,7 +234,7 @@ function renderPool(r) {
     if (!filtered.length) host.textContent = t('pool.categoryEmpty');
 }
 
-const rainFields = ['custom', 'extraTags', 'count', 'every', 'floors'];
+const rainFields = ['custom', 'count', 'every', 'floors'];
 
 async function saveRainFields(api, id) {
     const fields = rainFields.map(key => $('dr-rain-' + key));
@@ -254,23 +254,83 @@ function showPage(page) {
     $('dr-panel-body').scrollTop = 0;
 }
 
+const formatExamples = ['柜台上多了一把和她手中一模一样的钥匙。', '店员把找零和一张旧车票一起推了过来。', '收据背面写着他已经停用的电话号码。', '那封退信的邮戳，比寄出的日期还早一天。', '门外的人敲了三下，和旧约定一模一样。'];
+
+function renderRainTags(o, blocked) {
+    const host = $('dr-rain-tags'), signature = JSON.stringify([o.tagPool, managingTags]);
+    if (host.dataset.signature !== signature) {
+        const groups = new Map();
+        for (const { name, group } of o.tagPool) {
+            if (!groups.has(group)) {
+                const field = document.createElement('fieldset'), legend = document.createElement('legend');
+                legend.textContent = group; field.appendChild(legend); groups.set(group, field);
+            }
+            const item = document.createElement('span'), button = document.createElement('button');
+            item.className = 'dr-rain-chip';
+            button.type = 'button'; button.textContent = name; button.dataset.tag = name;
+            item.appendChild(button);
+            if (managingTags) {
+                const remove = document.createElement('button');
+                remove.type = 'button'; remove.dataset.removeTag = name; remove.textContent = '×';
+                remove.setAttribute('aria-label', '删除标签「' + name + '」'); item.appendChild(remove);
+            }
+            groups.get(group).appendChild(item);
+        }
+        host.replaceChildren(...groups.values());
+        if (!groups.size) host.textContent = '标签池为空，添加一个标签就可以开始掷骰。';
+        host.dataset.signature = signature;
+    }
+    for (const button of host.querySelectorAll('button')) {
+        if (button.dataset.tag) button.setAttribute('aria-pressed', String(o.tags.includes(button.dataset.tag)));
+        button.disabled = blocked;
+    }
+    $('dr-rain-add').disabled = blocked;
+    $('dr-rain-manage').disabled = blocked;
+    $('dr-rain-manage').setAttribute('aria-pressed', String(managingTags));
+    $('dr-rain-manage').textContent = managingTags ? '完成管理' : '管理标签';
+    $('dr-rain-tag-count').textContent = '启用 ' + o.tags.length + ' / ' + o.tagPool.length;
+}
+
+function renderRainHistory(history) {
+    const host = $('dr-rain-history'), signature = JSON.stringify(history.map(batch => batch.id));
+    if (host.dataset.signature === signature) return;
+    host.dataset.signature = signature;
+    host.replaceChildren();
+    for (const batch of history.slice().reverse()) {
+        const item = document.createElement('details'), title = document.createElement('summary'), body = document.createElement('p');
+        const lines = rainTexts(batch);
+        title.textContent = (batch.tag || '纸条') + ' · ' + lines.length + ' 条';
+        body.textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
+        item.append(title, body); host.appendChild(item);
+    }
+    if (!history.length) host.textContent = '本局还没有已投送的现写纸条。';
+}
+
 function renderRain(r, changed) {
     const s = r.state, o = rainOptions(s), blocked = !r.chatId || pending > 0 || !!r.busy;
     const page = panel.querySelector('.dr-tab.on')?.dataset.page;
     const mode = s.rainMode ? 'rain' : 'chime';
     if (!switchingMode && page !== 'coord' && page !== mode) showPage(mode);
-    if (changed) { $('dr-rain-reveal').open = false; msg('dr-rain-msg', ''); }
-    $('dr-rain-model').textContent = '空投模型 · ' + (r.cfg.eyeApiUrl && r.cfg.eyeModel || '待配置');
+    if (changed) {
+        managingTags = false; $('dr-rain-newtag').value = ''; $('dr-rain-group').value = '自定义';
+        $('dr-rain-preview-box').hidden = true; $('dr-rain-reveal').open = false;
+        for (const id of ['dr-rain-msg', 'dr-rain-tag-msg', 'dr-rain-api-msg', 'dr-rain-prompt-msg']) msg(id, '');
+    }
+    const writer = apiConfig('rain', r.cfg);
+    $('dr-rain-model').textContent = (r.cfg.rainUseEye ? '沿用空投 · ' : '现写模型 · ') + (writer.url && writer.model || '待配置');
+    const canWrite = s.rainMode && o.tags.length > 0 && !blocked;
+    $('dr-rain-preview').disabled = !canWrite;
+    $('dr-rain-stop').hidden = !r.rainManualBusy;
+    $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
+    $('dr-rain-format').textContent = JSON.stringify({ cards: formatExamples.slice(0, o.count) }, null, 2);
+    renderRainHistory(s.rainHistory || []);
     $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言写 ' + o.count + ' 条' : '仅手动现写';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
-    for (const b of $('dr-rain-tags').querySelectorAll('button')) {
-        b.setAttribute('aria-pressed', String(o.tags.includes(b.textContent)));
-        b.disabled = blocked;
-    }
+    renderRainTags(o, blocked);
     rainFields.forEach(key => fill($('dr-rain-' + key), o[key], changed));
-    $('dr-rain-save').disabled = blocked;
-    $('dr-rain-write').disabled = blocked || !s.rainMode || !!s.rainPending;
+    $('dr-rain-options-save').disabled = blocked;
+    $('dr-rain-write').disabled = !canWrite || !!s.rainPending;
     $('dr-rain-withdraw').hidden = !s.rainPending;
     const last = s.rainPending || s.rainHistory?.at(-1);
     if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
@@ -278,9 +338,9 @@ function renderRain(r, changed) {
     $('dr-rain-result').hidden = !last;
     const lines = rainTexts(last);
     const roll = $('dr-rain-roll');
-    roll.hidden = !(r.rainRoll || last?.tag);
-    roll.textContent = r.rainRoll ? '⚄ 掷中「' + r.rainRoll.tag + '」 · 正在写 ' + r.rainRoll.count + ' 条'
-        : last?.tag ? '⚄ 上次掷中「' + last.tag + '」' : '';
+    roll.hidden = o.tags.length > 0 && !(r.rainRoll || last?.tag);
+    roll.textContent = r.rainRoll ? '掷中「' + r.rainRoll.tag + '」 · 正在写 ' + r.rainRoll.count + ' 条'
+        : !o.tags.length ? '请在本局标签池启用至少一个标签' : last?.tag ? '上次掷中「' + last.tag + '」' : '';
     const rolled = last?.tag ? '掷中「' + last.tag + '」 · ' : '';
     $('dr-rain-caption').textContent = rolled + (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条 · 点击查看';
     $('dr-rain-text').textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
@@ -292,7 +352,7 @@ function render(r) {
     const s = r.state, c = r.cfg, changed = currentChat !== r.chatId;
     if (changed) {
         relayUI.resetEditors();
-        relayUI.invalidateModels('chime', false); relayUI.invalidateModels('coord', false);
+        for (const kind of ['chime', 'coord', 'rain']) relayUI.invalidateModels(kind, false);
         dirty.clear(); inputRevision.clear();
         $('dr-preview-box').hidden = true;
     }
@@ -316,7 +376,7 @@ function render(r) {
     fill($('dr-tone'), s.tone || '', changed);
     fill($('dr-extra'), s.coordExtra || '', changed);
     panel.querySelectorAll('[data-config]').forEach(e => {
-        if (c.relaySchemaVersion === 1 && /^(eyeApi|coordApi|eyeModel|coordModel|coordUseEye)/.test(e.dataset.config)) return;
+        if (c.relaySchemaVersion === 1 && /^(eyeApi|coordApi|eyeModel|coordModel|coordUseEye|rainApi|rainModel|rainUseEye)/.test(e.dataset.config)) return;
         fill(e, c[e.dataset.config], changed);
     });
     renderRain(r, changed);
@@ -324,7 +384,7 @@ function render(r) {
     panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = usesPool(s, c); });
     chatUI.render(r);
     relayUI.renderRelays(c);
-    ['chime', 'coord'].forEach(kind => {
+    ['chime', 'coord', 'rain'].forEach(kind => {
         const sig = relayUI.signatureOf(kind);
         if (sig && sig !== relayUI.connectionSignature(kind)) relayUI.invalidateModels(kind, true);
     });
@@ -472,17 +532,29 @@ function bind() {
             } finally { switchingMode = false; await refresh(); }
         });
     });
-    for (const [name, tags] of Object.entries(STYLE_GROUPS)) {
-        const group = document.createElement('fieldset'), legend = document.createElement('legend');
-        legend.textContent = name; group.appendChild(legend);
-        for (const tag of tags) {
-            const button = document.createElement('button');
-            button.type = 'button'; button.textContent = tag;
-            on(button, 'click', () => act('dr-rain-msg', a => a.saveRainOptions({ toggleTag: tag }, currentChat)));
-            group.appendChild(button);
-        }
-        $('dr-rain-tags').appendChild(group);
+    for (const group of ['自定义', ...Object.keys(STYLE_GROUPS)]) {
+        const option = document.createElement('option');
+        option.value = option.textContent = group;
+        $('dr-rain-group').appendChild(option);
     }
+    on($('dr-rain-manage'), 'click', () => {
+        managingTags = !managingTags; if (snap) renderRain(snap, false);
+    });
+    on($('dr-rain-tags'), 'click', e => {
+        const button = e.target.closest('button');
+        if (!button || button.disabled) return;
+        const patch = button.dataset.removeTag ? { removeTag: button.dataset.removeTag } : { toggleTag: button.dataset.tag };
+        act('dr-rain-tag-msg', api => api.saveRainOptions(patch, currentChat));
+    });
+    on($('dr-rain-tag-form'), 'submit', e => {
+        e.preventDefault();
+        const field = $('dr-rain-newtag'), raw = field.value, group = $('dr-rain-group').value, id = currentChat;
+        act('dr-rain-tag-msg', async api => {
+            await api.saveRainOptions({ addTag: raw, group }, id);
+            if (currentChat === id && field.value === raw) field.value = '';
+            return { ok: true, reason: '已添加并启用' };
+        });
+    });
     on($('dr-rain-count'), 'change', function () {
         const count = Number(this.value);
         const rev = inputRevision.get(this.id);
@@ -496,12 +568,25 @@ function bind() {
         const auto = this.checked;
         act('dr-rain-msg', a => a.saveRainOptions({ auto }, currentChat));
     });
-    click('dr-rain-save', 'dr-rain-msg', a => saveRainFields(a, currentChat));
-    click('dr-rain-write', 'dr-rain-msg', async a => {
-        const id = currentChat;
-        if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(a, id);
-        return a.writeRainNow(id);
-    });
+    click('dr-rain-options-save', 'dr-rain-msg', a => saveRainFields(a, currentChat));
+    for (const action of ['write', 'preview']) {
+        click('dr-rain-' + action, 'dr-rain-msg', async api => {
+            const id = currentChat, preview = action === 'preview';
+            if (relayUI.hasDraft('rain')) throw Error('请先保存现写模型，或在「现写模型配置」里放弃草稿。');
+            if (dirty.has('rainPrompt') || dirty.has('rainReference')) throw Error('请先点「保存提示词与参考」，再按新写法试写或投放。');
+            if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(api, id);
+            if (preview) $('dr-rain-preview-box').hidden = true;
+            const result = await api.writeRainNow(id, preview);
+            if (result.ok && preview && currentChat === id && !disposed) {
+                const { batch } = result;
+                $('dr-rain-preview-text').textContent = '「' + batch.tag + '」\n' + rainTexts(batch).map((line, i) => (i + 1) + '. ' + line).join('\n\n');
+                $('dr-rain-preview-reveal').open = true;
+                $('dr-rain-preview-box').hidden = false;
+            } else if (result.ok && currentChat === id) $('dr-rain-preview-reveal').open = false;
+            return result;
+        });
+    }
+    on($('dr-rain-stop'), 'click', () => app()?.stopRainManual(currentChat));
     click('dr-rain-withdraw', 'dr-rain-msg', a => a.withdrawRain(currentChat));
     panel.querySelectorAll('h5[data-fold]').forEach(head => {
         head.tabIndex = 0;
@@ -641,6 +726,7 @@ function bind() {
     click('dr-patrol-save', 'dr-patrol-msg', a => saveFields(a, '[data-foldbody="patrol"] [data-config]'));
     click('dr-preset-save', 'dr-preset-msg', a => saveFields(a, '#dr-preset'));
     [['dr-pool-prompt-default', 'dr-chime-prompt', 'poolPrompt', 'dr-prompt-msg'],
+        ['dr-rain-prompt-default', 'dr-rain-prompt', 'rainPrompt', 'dr-rain-prompt-msg'],
         ['dr-coord-prompt-default', 'dr-preset', 'coordPreset', 'dr-preset-msg']].forEach(fields => {
         on($(fields[0]), 'click', () => {
             const runtime = app();
@@ -650,6 +736,7 @@ function bind() {
             msg(fields[3], t('prompt.loaded'), 'ok');
         });
     });
+    click('dr-rain-prompt-save', 'dr-rain-prompt-msg', a => saveFields(a, '#dr-rain-prompt, #dr-rain-reference'));
     click('dr-chime-prompt-save', 'dr-prompt-msg', a => saveFields(a, '#dr-chime-prompt'));
     click('dr-tone-save', 'dr-msg3', a => saveText(a, 'dr-tone', 'setTone'));
     click('dr-extra-save', 'dr-msg3', a => saveText(a, 'dr-extra', 'setCoordExtra'));

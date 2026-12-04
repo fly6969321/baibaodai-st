@@ -519,3 +519,23 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-rain-tags legend { padding: 0; color: var(--dr-fg2); font-size: 12px; }
 #dr-rain-tags button { margin: 3px 5px 0 0; }
 #dr-rain-roll { color: #e2efcb; font-size: 13px; font-weight: 600; margin: 2px 0 9px; }
+#dr-panel .dr-rain-cover-foot { justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#dr-panel :is(#dr-rain-preview, #dr-rain-stop) { border-color: #a1c4b8; color: #e4f2ea; background: transparent; min-height: 36px; }
+#dr-panel .dr-rain-tag-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 8px; }
+.dr-rain-tag-head h5 { margin: 0; }
+#dr-rain-tag-count { color: var(--dr-dim); font-size: 11px; font-weight: 400; }
+#dr-rain-independent { margin: 10px 0; }
+#dr-rain-independent > .dr-api-row { margin: -4px 0 8px; }
+#dr-rain-independent > .dr-api-row select { font: inherit; color: var(--dr-fg); background: var(--dr-field); border: 1px solid var(--dr-field-line); border-radius: 9px; padding: 7px 9px; }
+#dr-rain-independent .dr-field > label { display: block; font-size: 11px; color: var(--dr-dim); margin-bottom: 3px; }
+#dr-rainmodel { margin-top: 7px; }
+#dr-panel #dr-rain-tag-form { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 5px; }
+#dr-panel #dr-rain-tag-form :is(input,select) { width: 100%; min-width: 0; background: var(--dr-field); color: var(--dr-fg); border: 1px solid var(--dr-field-line); border-radius: 7px; padding: 6px; font: inherit; font-size: 13px; }
+#dr-rain-tags .dr-rain-chip { display: inline-flex; align-items: stretch; max-width: 100%; margin: 3px 5px 0 0; }
+#dr-rain-tags .dr-rain-chip button { margin: 0; overflow-wrap: anywhere; }
+#dr-rain-tags .dr-rain-chip:has([data-remove-tag]) [data-tag] { border-radius: 16px 0 0 16px; }
+#dr-rain-tags [data-remove-tag] { border-radius: 0 16px 16px 0; border-left: 0; color: var(--dr-err); min-width: 30px; padding: 3px 7px; }
+#dr-rain-history details, #dr-panel .dr-rain-format { margin: 8px 0; }
+#dr-rain-history summary, .dr-rain-format summary { cursor: pointer; }
+#dr-rain-history p, #dr-rain-preview-text, #dr-panel #dr-rain-format { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+#dr-panel #dr-rain-format { padding: 9px; font-size: 12px; background: var(--dr-bg); border-radius: 7px; }

@@ -181,7 +181,7 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     const originalRandom = Math.random;
     try {
         Math.random = () => 0;
-        const opts = { tags: ['狗血', '甜宠'], extraTags: '重逢、狗血' };
+        const opts = rainOptions({ rainOptions: { tags: ['狗血', '甜宠'], extraTags: '重逢、狗血' } });
         assert.equal(rollStyle(opts), '狗血');
         Math.random = () => 0.5; assert.equal(rollStyle(opts), '甜宠');
         Math.random = () => 0.99; assert.equal(rollStyle(opts), '重逢');
@@ -193,7 +193,7 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     const tags = state().rainOptions.tags;
     for (const toggleTag of tags) await app.saveRainOptions({ toggleTag }, here);
     assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(calls.length, count);
-    await app.saveRainOptions({ extraTags: '重逢' }, here);
+    await app.saveRainOptions({ addTag: '重逢' }, here);
     plan.reply = '{"cards":["不足一组"]}';
     assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(state().rainPending, null);
     plan.reply = JSON.stringify({ cards: Array(5).fill('同一个变化') });
@@ -249,5 +249,106 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     assert.ok(!(await beginGeneration(env, 'swipe')).some(m => m.content.includes('本轮候选剧情纸条')));
     assert.equal(calls.length, quietCalls);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
+});
+await test('旧标签池迁移、批量添加、逐个停用和删除，空池刷新后仍为空', async () => {
+    const here = H.chatKey();
+    const { rainOptions } = await import('../rain.js');
+    await S.change(s => { s.rainOptions = { tags: ['狗血'], extraTags: '旧信、旧信，狗血' }; });
+    assert.deepEqual(rainOptions(state()).tags, ['狗血', '旧信']);
+    await app.saveRainOptions({ extraTags: '旧信、临时标签' }, here);
+    await app.saveRainOptions({ extraTags: '旧信' }, here);
+    assert.ok(!state().rainOptions.tagPool.some(t => t.name === '临时标签'));
+    await app.saveRainOptions({ addTag: '错递的花、陌生来信，错递的花', group: '际遇' }, here);
+    let o = state().rainOptions;
+    assert.equal(o.extraTags, undefined);
+    assert.deepEqual(o.tagPool.find(t => t.name === '旧信'), { name: '旧信', group: '自定义' });
+    assert.equal(o.tagPool.filter(t => t.name === '错递的花').length, 1);
+    assert.equal(o.tagPool.find(t => t.name === '陌生来信').group, '际遇');
+    await assert.rejects(app.saveRainOptions({ addTag: '错递的花' }, here), /已有标签/);
+    await app.saveRainOptions({ toggleTag: '旧信' }, here);
+    assert.ok(!state().rainOptions.tags.includes('旧信'));
+    assert.ok(state().rainOptions.tagPool.some(t => t.name === '旧信'));
+    for (const t of o.tagPool) await app.saveRainOptions({ removeTag: t.name }, here);
+    o = rainOptions(JSON.parse(JSON.stringify(state())));
+    assert.deepEqual(o.tagPool, []); assert.deepEqual(o.tags, []);
+    await app.saveRainOptions({ addTag: '旧信', group: '悬念' }, here);
+    assert.deepEqual(state().rainOptions.tagPool, [{ name: '旧信', group: '悬念' }]);
+});
+
+await test('独立写手、提示词与参考实际进入请求，试写及停止均保留待投和历史', async () => {
+    const here = H.chatKey(), { apiConfig } = await import('../config.js');
+    const eye = apiConfig('chime'), coord = apiConfig('coord'), chat = apiConfig('chat');
+    assert.deepEqual(apiConfig('rain'), eye);
+    await app.saveRelay('rain', { name: '写手专线', url: 'https://writer.test/v1', model: 'writer-independent', key: 'writer-test-key' });
+    const writerId = app.snapshot().cfg.rainRelayId;
+    await assert.rejects(app.removeRelay(writerId), /绑定/);
+    const models = await app.listModels('rain');
+    assert.ok(models.models.length); assert.match(calls.at(-1).url, /writer\.test\/v1\/models$/);
+    await app.saveCfg({ rainPrompt: '在一个动作里埋线索。', rainReference: '写法样例，细节落在票根上。' });
+    await app.saveRainOptions({ auto: true, every: 1, count: 2 }, here);
+    const cards = ['多出一张侧门票根', '有人折起领口的回执'];
+    plan.reply = JSON.stringify({ cards }); assert.ok((await app.writeRainNow(here)).ok);
+    const pending = state().rainPending, history = state().rainHistory, cadence = state().rainAt;
+    const samples = ['试写中的雨折断了窗上的一枝花', '试写中的客人把车钥匙落下了'];
+    plan.reply = JSON.stringify({ cards: samples });
+    const preview = await app.writeRainNow(here, true); assert.ok(preview.ok, preview.reason);
+    assert.deepEqual(preview.batch.cards, samples);
+    const call = calls.at(-1); assert.match(call.url, /writer\.test\/v1\/chat\/completions$/);
+    assert.equal(call.body.model, 'writer-independent');
+    for (const fragment of ['在一个动作里埋线索。', '写法样例，细节落在票根上。', '恰好 2 个']) assert.ok(call.body.messages[0].content.includes(fragment));
+    assert.match(call.body.messages[1].content, /旧信/);
+    assert.deepEqual(state().rainPending, pending); assert.deepEqual(state().rainHistory, history); assert.equal(state().rainAt, cadence);
+    let release; delayed = new Promise(r => { release = r; });
+    const cancelled = app.writeRainNow(here, true);
+    try {
+        for (let i = 0; i < 100 && !app.snapshot().rainRoll; i++) await new Promise(r => setTimeout(r, 5));
+        assert.ok(app.snapshot().rainManualBusy); app.stopRainManual(here);
+        assert.equal((await cancelled).ok, false);
+    } finally { release(); delayed = null; }
+    assert.deepEqual(state().rainPending, pending);
+    const prompt = await send('现在递给我'); assert.ok(prompt.some(m => cards.every(c => m.content.includes(c))));
+    assert.ok(!prompt.some(m => samples.some(c => m.content.includes(c)))); await reply();
+    plan.reply = '{"cards":["隔壁柜台认出了那件雨衣","便笺被折出另一行字"]}';
+    const reroll = await beginGeneration(env, 'swipe');
+    assert.ok(reroll.some(m => m.content.includes('隔壁柜台'))); assert.equal(calls.at(-1).body.model, 'writer-independent');
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    plan.reply = '{"cards":["电话又响了半声","玻璃门反照出另一双鞋"]}';
+    const auto = await send('收好信封'); assert.ok(auto.some(m => m.content.includes('玻璃门')));
+    assert.equal(calls.at(-1).body.model, 'writer-independent'); await reply();
+    await app.selectRelay('rain', app.snapshot().cfg.eyeRelayId, 'writer-on-shared-relay');
+    assert.equal(apiConfig('rain').url, eye.url); assert.equal(apiConfig('rain').model, 'writer-on-shared-relay');
+    assert.deepEqual(apiConfig('chime'), eye); assert.deepEqual(apiConfig('coord'), coord); assert.deepEqual(apiConfig('chat'), chat);
+    await app.saveCfg({ rainUseEye: true, rainPrompt: '', rainReference: '' });
+    assert.deepEqual(apiConfig('rain'), eye); assert.equal(app.snapshot().cfg.rainPrompt, app.getDefaultPrompts().rainPrompt);
+});
+await test('现写面板的保存按钮各自生效，标签支持表单添加及管理删除', async () => {
+    const el = id => document.getElementById(id);
+    const ids = [...document.querySelectorAll('#dr-panel [id]')].map(e => e.id);
+    assert.equal(new Set(ids).size, ids.length);
+    async function until(check) {
+        for (let i = 0; i < 80; i++) {
+            if (check()) return;
+            await new Promise(resolve => setTimeout(resolve, 5));
+        }
+        assert.fail('面板没有出现预期状态');
+    }
+    await until(() => !el('dr-rain-add').disabled);
+    el('dr-rain-newtag').value = '留错号码';
+    el('dr-rain-group').value = '悬念';
+    el('dr-rain-tag-form').requestSubmit();
+    await until(() => document.querySelector('[data-tag="留错号码"]'));
+    assert.ok(state().rainOptions.tags.includes('留错号码'));
+    el('dr-rain-manage').click();
+    document.querySelector('[data-remove-tag="留错号码"]').click();
+    await until(() => !document.querySelector('[data-tag="留错号码"]'));
+    const revision = app.snapshot().cfg.relayRevision;
+    el('dr-rain-floors').value = '7'; el('dr-rain-floors').dispatchEvent(new window.Event('input'));
+    el('dr-rain-options-save').click(); await until(() => state().rainOptions.floors === 7);
+    assert.equal(app.snapshot().cfg.relayRevision, revision);
+    el('dr-rain-reference').value = '参考票根上的号码。';
+    el('dr-rain-reference').dispatchEvent(new window.Event('input'));
+    el('dr-rain-prompt-save').click();
+    await until(() => app.snapshot().cfg.rainReference === '参考票根上的号码。');
+    assert.equal(state().rainOptions.floors, 7);
 });
 console.log(suites.length + ' 组剧情现写测试通过');

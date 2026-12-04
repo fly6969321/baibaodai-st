@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.7.2';
+export const VERSION = '0.7.3';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -200,7 +200,7 @@ async function manual(kind, fn) {
             if (needs && enabled && !check[needs]) throw Error(check.reason);
             const ms = H.messages();
             let round = H.assistantRound(ms);
-            if (kind !== 'preview') round = await lifecycle(ms, j);
+            if (kind !== 'preview' && kind !== 'rain-preview') round = await lifecycle(ms, j);
             return fn(readState(), round, ms, j);
         })(), timeout, j.cancelPromise]);
     } catch (e) {
@@ -233,11 +233,16 @@ function checkChannels(generationType) {
     };
 }
 
+function manualRainJob(chatId) {
+    return Array.from(jobs).find(job => !job.cancelled && job.chatId === chatId && ['rain', 'rain-preview'].includes(job.kind));
+}
+
 export function snapshot() {
     const chatId = H.chatKey();
     const writing = Array.from(jobs).find(job => !job.cancelled && job.chatId === chatId && job.rainRoll);
     return {
         version: VERSION, cfg: H.clone(config), state: readState(), chatId, rainRoll: writing?.rainRoll,
+        rainManualBusy: !!manualRainJob(chatId),
         channels: checkChannels(), diagnostic: getDiagnostic(), configFault: faultText(), busy: busy(),
     };
 }
@@ -308,10 +313,15 @@ export const app = {
     cancelModelList: () => {},
     buildPool, resetPool, discardPoolCard, realignPoolSource,
     setRainMode, saveRainOptions,
-    writeRainNow: expected => manual('rain', (s, n, ms, j) => {
+    writeRainNow: (expected, preview = false) => manual(preview ? 'rain-preview' : 'rain', (s, n, ms, j) => {
         if (j.chatId !== expected) throw Error('聊天已切换');
         return writeRain(s, ms, j);
     }),
+    stopRainManual: expected => {
+        if (H.chatKey() !== expected) return;
+        const job = manualRainJob(expected);
+        if (job) { stop(job); notify(); }
+    },
     withdrawRain: expected => localEdit(s => { s.rainPending = null; s.rainError = ''; }, expected),
     saveCfg, saveRelay, selectRelay, removeRelay, repairRelays,
     getDefaultPrompts,

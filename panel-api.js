@@ -1,21 +1,25 @@
 export function createRelayUI(S) {
     const { $, t, panel, on, app, msg, act } = S;
 
-    const modelLists = { chime: { seq: 0, ids: [], signature: '' }, coord: { seq: 0, ids: [], signature: '' } };
-    let relayEditors = { chime: null, coord: null };
+    const kinds = ['chime', 'coord', 'rain'];
+    const modelLists = Object.fromEntries(kinds.map(kind => [kind, { seq: 0, ids: [], signature: '' }]));
+    const relayEditors = {};
+    const labelIds = { chime: 'dr-msg4', coord: 'dr-msg5', rain: 'dr-rain-api-msg' };
 
-    function relayPrefix(kind) { return kind === 'chime' ? 'eye' : 'coord'; }
+    function relayPrefix(kind) { return kind === 'chime' ? 'eye' : kind; }
+    function reuseId(kind) { return kind === 'coord' ? 'dr-reuse' : kind === 'rain' ? 'dr-rain-reuse' : ''; }
+    function reused(kind) { return kind !== 'chime' && $(reuseId(kind)).checked; }
 
     function modelIds(kind) {
-        return kind === 'coord'
-            ? { field: 'dr-coordmodel', fetch: 'dr-coord-models-fetch', select: 'dr-coord-models-select', filter: 'dr-coord-models-filter', box: 'dr-coord-models-box', msg: 'dr-coord-models-msg' }
-            : { field: 'dr-eyemodel', fetch: 'dr-eye-models-fetch', select: 'dr-eye-models-select', filter: 'dr-eye-models-filter', box: 'dr-eye-models-box', msg: 'dr-eye-models-msg' };
+        const p = 'dr-' + relayPrefix(kind);
+        return { field: p + 'model', fetch: p + '-models-fetch', select: p + '-models-select',
+            filter: p + '-models-filter', box: p + '-models-box', msg: p + '-models-msg' };
     }
 
     function relayFields(kind) {
         const p = relayPrefix(kind);
         return ['dr-' + p + '-relay-name', 'dr-' + p + '-url', 'dr-' + p + '-key', modelIds(kind).field]
-            .concat(kind === 'coord' ? ['dr-reuse'] : []).map($);
+            .concat(kind === 'chime' ? [] : [reuseId(kind)]).map($);
     }
 
     function relayDirty(kind) { return relayFields(kind).some(e => S.dirty.has(S.keyOf(e))); }
@@ -24,7 +28,7 @@ export function createRelayUI(S) {
     function connectionDraft(kind) {
         const snap = S.getSnap();
         if (snap && snap.cfg.relaySchemaVersion === 1) {
-            if (kind === 'coord' && $('dr-reuse').checked) return { relayDraft: { url: snap.cfg.eyeApiUrl, key: snap.cfg.eyeApiKey } };
+            if (reused(kind)) return { relayDraft: { url: snap.cfg.eyeApiUrl, key: snap.cfg.eyeApiKey } };
             const p = relayPrefix(kind);
             return { relayDraft: { url: $('dr-' + p + '-url').value.trim(), key: $('dr-' + p + '-key').value.trim() } };
         }
@@ -73,18 +77,19 @@ export function createRelayUI(S) {
         const prefix = relayPrefix(kind), p = (c.relayProfiles || []).find(x => x.id === id);
         clearRelayDirty(kind);
         relayEditors[kind] = { id: id || '', revision: c.relayRevision, keep: !!isDraft, lastURL: p ? p.url : '' };
-        $('dr-' + prefix + '-relay-name').value = p ? p.name : '';
+        $('dr-' + prefix + '-relay-name').value = p ? p.name : kind === 'rain' ? '剧情现写中转' : '';
         $('dr-' + prefix + '-url').value = p ? p.url : '';
         $('dr-' + prefix + '-key').value = p ? p.key : '';
         $(modelIds(kind).field).value = id === c[prefix + 'RelayId'] ? c[prefix + 'Model'] || '' : p ? p.model : '';
-        if (kind === 'coord') $('dr-reuse').checked = isDraft ? false : c.coordUseEye;
+        if (kind !== 'chime') $(reuseId(kind)).checked = !isDraft && c[prefix + 'UseEye'];
         $('dr-' + prefix + '-relay').value = id || '';
+        if (kind === 'rain') $('dr-rain-name-field').hidden = !!id || reused(kind);
         invalidateModels(kind, false);
     }
 
     function renderRelays(c) {
         if (c.relaySchemaVersion !== 1) return;
-        ['chime', 'coord'].forEach(kind => {
+        kinds.forEach(kind => {
             const prefix = relayPrefix(kind), state = relayEditors[kind];
             const select = $('dr-' + prefix + '-relay');
             select.replaceChildren();
@@ -93,7 +98,15 @@ export function createRelayUI(S) {
             c.relayProfiles.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; select.appendChild(o); });
             if (!state || (!state.keep && !relayDirty(kind) && state.revision !== c.relayRevision)) loadRelayEditor(kind, c[prefix + 'RelayId'], c, false);
             select.value = relayEditors[kind].id;
-            const reuse = kind === 'coord' && $('dr-reuse').checked;
+            const reuse = reused(kind);
+            if (kind === 'rain') {
+                $('dr-rain-independent').hidden = reuse;
+                $('dr-rain-models-fetch').hidden = reuse;
+                $('dr-rain-inherited').hidden = !reuse;
+                const eye = c.relayProfiles.find(profile => profile.id === c.eyeRelayId);
+                $('dr-rain-inherited').textContent = eye && c.eyeModel ? eye.name + ' · ' + c.eyeModel : '空投还没有配置模型，可以取消勾选，在这里设置写手。';
+                if (!relayEditors[kind].id) $('dr-rain-name-field').hidden = reuse;
+            }
             ['dr-' + prefix + '-relay-name', 'dr-' + prefix + '-url', 'dr-' + prefix + '-key', modelIds(kind).field, modelIds(kind).select]
                 .forEach(id => { $(id).disabled = reuse; });
             $('dr-' + prefix + '-relay-delete').disabled = !relayEditors[kind].id || S.isPending();
@@ -109,16 +122,23 @@ export function createRelayUI(S) {
     async function saveRelayUI(api, kind) {
         const snap = S.getSnap();
         if (!api.saveRelay || !snap || snap.cfg.relaySchemaVersion !== 1) {
-            return S.saveFields(api, '[data-foldbody="' + (kind === 'chime' ? 'eyeapi' : 'coordapi') + '"] [data-config]');
+            return S.saveFields(api, '[data-foldbody="' + (relayPrefix(kind) + 'api') + '"] [data-config]');
         }
         const p = relayPrefix(kind), editor = relayEditors[kind];
         const before = relayFingerprint(kind), chatAtStart = S.getCurrentChat();
-        const result = kind === 'coord' && $('dr-reuse').checked
-            ? await api.saveCfg({ coordUseEye: true, expectedRevision: editor.revision })
-            : await api.saveRelay(kind, {
-                id: editor.id, name: $('dr-' + p + '-relay-name').value, url: $('dr-' + p + '-url').value,
-                key: $('dr-' + p + '-key').value, model: $(modelIds(kind).field).value, expectedRevision: editor.revision,
-            });
+        let result;
+        if (reused(kind)) {
+            result = await api.saveCfg({ [p + 'UseEye']: true, expectedRevision: editor.revision });
+        } else {
+            const draft = { id: editor.id, name: $('dr-' + p + '-relay-name').value, url: $('dr-' + p + '-url').value,
+                key: $('dr-' + p + '-key').value, model: $(modelIds(kind).field).value.trim(), expectedRevision: editor.revision };
+            const existing = snap.cfg.relayProfiles.find(profile => profile.id === draft.id);
+            // Binding a writer model on an existing connection is local to this module.
+            if (kind === 'rain' && existing && existing.name === draft.name && existing.url === draft.url && existing.key === draft.key) {
+                if (!draft.model) throw Error('请选择或填写现写模型');
+                result = await api.selectRelay(kind, existing.id, draft.model, editor.revision);
+            } else result = await api.saveRelay(kind, draft);
+        }
         if (result && result.ok && S.getCurrentChat() === chatAtStart && relayFingerprint(kind) === before) {
             clearRelayDirty(kind); relayEditors[kind] = null;
         }
@@ -147,12 +167,12 @@ export function createRelayUI(S) {
     }
 
     function bind() {
-        ['chime', 'coord'].forEach(kind => {
-            const p = relayPrefix(kind), message = kind === 'chime' ? 'dr-msg4' : 'dr-msg5';
+        kinds.forEach(kind => {
+            const p = relayPrefix(kind), message = labelIds[kind];
             const choose = id => {
                 const snap = S.getSnap();
                 if (!snap || snap.cfg.relaySchemaVersion !== 1) return;
-                if (relayDirty(kind)) { $('dr-' + p + '-relay').value = relayEditors[kind].id; msg(message, t('relay.unsaved'), 'warn'); return; }
+                if (relayFields(kind).some(e => (kind !== 'rain' || e.id !== reuseId(kind)) && S.dirty.has(S.keyOf(e)))) { $('dr-' + p + '-relay').value = relayEditors[kind].id; msg(message, t('relay.unsaved'), 'warn'); return; }
                 loadRelayEditor(kind, id, snap.cfg, true); renderRelays(snap.cfg);
             };
             on($('dr-' + p + '-url'), 'input', function () {
@@ -191,27 +211,35 @@ export function createRelayUI(S) {
             on($(ids.field), 'input', () => { renderModels(kind); });
             on($(ids.select), 'change', function () {
                 const snap = S.getSnap();
-                if (!this.value || (kind === 'coord' && snap && snap.cfg.relaySchemaVersion === 1 && $('dr-reuse').checked)) return;
+                if (!this.value || (snap?.cfg.relaySchemaVersion === 1 && reused(kind))) return;
                 const field = $(ids.field); field.value = this.value; S.recordEdit(field);
                 msg(ids.msg, t('proxy.selected'), 'ok');
             });
         });
-        on($('dr-reuse'), 'change', () => { const snap = S.getSnap(); if (snap) renderRelays(snap.cfg); });
-        ['dr-eye-url', 'dr-eye-key', 'dr-coord-url', 'dr-coord-key', 'dr-reuse'].forEach(id => {
-            on($(id), 'input', () => {
-                if (id === 'dr-eye-url' || id === 'dr-eye-key') {
-                    invalidateModels('chime', true);
-                    if ($('dr-reuse').checked) invalidateModels('coord', true);
-                } else invalidateModels('coord', true);
-            });
+        kinds.forEach(kind => {
+            const p = relayPrefix(kind);
+            const inputs = ['dr-' + p + '-url', 'dr-' + p + '-key'];
+            if (kind !== 'chime') {
+                inputs.push(reuseId(kind));
+                on($(reuseId(kind)), 'change', () => {
+                    const snap = S.getSnap();
+                    if (snap) renderRelays(snap.cfg);
+                });
+            }
+            inputs.forEach(id => on($(id), 'input', () => {
+                invalidateModels(kind, true);
+                if (kind === 'chime') {
+                    for (const other of ['coord', 'rain']) if (reused(other)) invalidateModels(other, true);
+                }
+            }));
+            S.click('dr-' + p + '-save', labelIds[kind], api => saveRelayUI(api, kind));
         });
-        S.click('dr-eye-save', 'dr-msg4', api => saveRelayUI(api, 'chime'));
-        S.click('dr-coord-save', 'dr-msg5', api => saveRelayUI(api, 'coord'));
     }
 
     return {
         bind, renderRelays, renderModels, invalidateModels, connectionSignature,
-        resetEditors: () => { relayEditors = { chime: null, coord: null }; },
+        resetEditors: () => { kinds.forEach(kind => { relayEditors[kind] = null; }); },
+        hasDraft: kind => relayDirty(kind) || !!relayEditors[kind]?.keep,
         hasList: kind => !!modelLists[kind].ids.length,
         signatureOf: kind => modelLists[kind].signature,
     };
