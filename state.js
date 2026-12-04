@@ -139,7 +139,7 @@ export function readState() {
 }
 
 export function chimeText(s) {
-    if (!config.chimeEnabled || s.paused || s.floatStage === 'done' || !s.activeCards.length) return '';
+    if (s.rainMode || !config.chimeEnabled || s.paused || s.floatStage === 'done' || !s.activeCards.length) return '';
     let header = '【幕后创意空投机｜候选事件，尚未发生】\n以下是可选叙事建议，不是既定事实。不要展示幕后调度；不得替用户决定行动、发言或心理。尊重角色设定、已有事实及用户当轮选择。每轮至多择一自然承接，允许全部暂缓；不得强行把多个事件同时落实。';
     if (s.floatStage === 'faded') header += '\n这组建议已降为低优先级；是否发生只以聊天正文为准，未发生的不得当作回忆。';
     return header + '\n' + s.activeCards.map((c, i) => (i + 1) + '. ' + (c.title && c.title !== c.hook ? H.safeText(c.title, 50) + '：' : '') + H.safeText(c.hook, 600)).join('\n');

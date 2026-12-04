@@ -482,3 +482,34 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   #dr-chat-log { padding: 14px 16px 0; }
   #dr-chat-form { margin: 6px 10px max(8px, env(safe-area-inset-bottom)); }
 }
+
+/* 剧情现写 */
+#dr-panel .dr-rain-cover {
+  position: relative; isolation: isolate; overflow: hidden; padding: 18px 20px;
+  color: #f7f5e9; background: linear-gradient(112deg, #173e43, #22595b 72%, #39716e);
+  border-radius: 13px;
+}
+#dr-panel .dr-rain-cover::after {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 0 68%; opacity: .4;
+  background: repeating-linear-gradient(115deg, transparent 0 15px, #a6d1ba 16px, transparent 17px 28px);
+  mask-image: linear-gradient(110deg, transparent, black);
+}
+#dr-panel .dr-rain-cover h3 { margin: 0; font: 600 23px/1.4 Georgia, "Songti SC", "Noto Serif CJK SC", serif; letter-spacing: .08em; }
+#dr-panel .dr-rain-cover p { margin: 6px 0 10px; max-width: 29em; font-size: 13px; line-height: 1.6; }
+#dr-rain-model { color: #c4ded3; font-size: 12px; overflow-wrap: anywhere; }
+#dr-panel .dr-rain-sheet { padding: 14px; }
+#dr-panel #dr-rain-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+#dr-rain-tags button { border: 1px solid var(--dr-field-line); border-radius: 20px; background: var(--dr-bg); color: var(--dr-fg2); padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+#dr-rain-tags button[aria-pressed="true"] { color: #155048; background: #d9e9df; border-color: #70a396; font-weight: 600; }
+#dr-panel[data-theme="night"] #dr-rain-tags button[aria-pressed="true"] { color: #d4efe0; background: #23483f; border-color: #648e7c; }
+#dr-panel .dr-rain-rule { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding-top: 12px; margin: 12px 0 8px; border-top: 1px solid var(--dr-line); }
+#dr-rain-schedule { color: var(--dr-fg2); font-size: 12px; }
+#dr-panel .dr-rain-cover-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#dr-panel #dr-rain-write { background: #e0efe4; color: #17463e; border: 1px solid #b4d7c8; min-height: 36px; flex: 0 0 auto; padding-inline: 14px; font-weight: 600; }
+#dr-panel .dr-tab.on[data-page="rain"] { background: #deebe3; color: #194e45; border-color: #75a293; }
+#dr-panel[data-theme="night"] .dr-tab.on[data-page="rain"] { background: #26493f; color: #d6efe1; border-color: #699283; }
+#dr-page-rain > .dr-msg { margin: 0 4px; }
+#dr-panel .dr-rain-slip { border-inline-start: 3px solid #8dafa0; }
+#dr-panel .dr-rain-slip summary { cursor: pointer; font-weight: 600; }
+#dr-rain-text { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
+#dr-rain-withdraw { margin-top: 10px; }

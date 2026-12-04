@@ -1,8 +1,9 @@
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, setDiagnostic, epoch } from './state.js';
+import { CHIME_VAR, setDiagnostic, epoch, readState } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
+import { rainCue, consumeRain } from './rain.js';
 
 const SKIP_TYPES = ['impersonate', 'quiet'];
 const REROLL_TYPES = ['regenerate', 'swipe'];
@@ -68,6 +69,7 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
         if (active !== current || current.chatId !== H.chatKey()) return;
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
+        current.preparedRain = rainCue(readState());
         current.ready = true;
         remember(true);
     })();
@@ -96,10 +98,15 @@ function onRequestReady(data) {
     // 的替换则仍反映在该对象上，结算时核验的就是实际发出的payload。
     current.request = data;
     const cue = currentChatCue();
-    if (cue) {
+    const preparedRain = current.preparedRain;
+    const rain = preparedRain && !current.event.groupFollowup && !current.event.continuation
+        && rainCue(readState())?.id === preparedRain.id && preparedRain;
+    if (cue || rain) {
         // Keep the provider's final user message or assistant prefill in place.
         const firstTurn = data.messages.findIndex(m => m.role !== 'system');
-        data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, { role: 'system', content: cue.prompt });
+        const additions = [rain, cue].filter(Boolean).map(item => ({ role: 'system', content: item.prompt }));
+        data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, ...additions);
+        current.rain = rain;
         current.chatCue = cue;
         current.cueEpoch = epoch;
     }
@@ -148,6 +155,9 @@ async function completeGeneration(stopped) {
         setDiagnostic('本轮最终请求没有包含创意空投变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason });
+    if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
+        await consumeRain(current.rain.id, current.chatId, current.cueEpoch);
+    }
     if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
         await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
     }

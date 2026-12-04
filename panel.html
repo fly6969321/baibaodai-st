@@ -12,14 +12,12 @@
   </div>
   <div id="dr-tabs">
     <button type="button" class="dr-tab on" data-page="chime"><span data-dr-i18n="repair.label.2"></span></button>
+    <button type="button" class="dr-tab" data-page="rain">剧情现写</button>
     <button type="button" class="dr-tab" data-page="coord"><span data-dr-i18n="repair.label.3"></span></button>
   </div>
   <div id="dr-panel-body">
     <div class="dr-page on" id="dr-page-chime">
       <section class="dr-pane" id="dr-delivery-pane"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.delivery"></h5><button type="button" id="dr-delivery-toggle" role="switch" aria-checked="false" data-dr-i18n-aria-label="delivery.toggle" disabled=""><span aria-hidden="true"></span></button></div>
-        <div class="dr-row mt">
-          <label class="dr-sw"><input type="checkbox" id="dr-pool-use-context"><span data-dr-i18n="pool.useContext"></span></label>
-        </div>
         <div class="dr-row mt dr-delivery-actions">
           <button type="button" class="dr-btn" id="dr-draw"><span data-dr-i18n="ui.draw"></span></button>
           <button type="button" class="dr-btn" id="dr-preview"><span data-dr-i18n="delivery.preview"></span></button>
@@ -54,7 +52,7 @@
     <div class="dr-msg" id="dr-pool-msg" aria-live="polite"></div>
   </div>
 </section>
-    <section class="dr-pane"><h5 data-fold="pace"><span data-dr-i18n="repair.label.17"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="pace"><label class="dr-field" data-pool-only=""><span data-dr-i18n="pool.contextMessages"></span><input type="number" id="dr-pool-context" data-config="poolContextMessages" min="1" max="100" value="6"></label>
+    <section class="dr-pane"><h5 data-fold="pace"><span data-dr-i18n="repair.label.17"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="pace">
 <div class="dr-g3"><label class="dr-field"><span><span data-dr-i18n="repair.label.18"></span></span><input type="number" data-config="chimeN" id="dr-n" min="1" max="50"></label><label class="dr-field" data-dynamic-only=""><span><span data-dr-i18n="repair.label.19"></span></span><input type="number" data-config="chimeCandidates" id="dr-cands" min="2" max="5"></label><label class="dr-field"><span><span data-dr-i18n="repair.label.20"></span></span><input type="number" data-config="chimeInjectCount" id="dr-inject" min="1" max="5"></label></div>
 <div class="dr-g2" data-dynamic-only=""><label class="dr-field"><span><span data-dr-i18n="repair.label.21"></span></span><select id="dr-life" data-config="chimeLifeMode"><option value="half" data-dr-i18n="repair.label.22"></option><option value="once" data-dr-i18n="ui.once"></option><option value="stay" data-dr-i18n="repair.label.24"></option></select></label></div>
 <div class="dr-g2"><label class="dr-field"><span><span data-dr-i18n="ui.chimeTimeout"></span></span><input type="number" id="dr-chime-timeout" data-config="chimeTimeout" min="5" max="120"></label><label class="dr-field"><span><span data-dr-i18n="repair.label.27"></span></span><input type="number" id="dr-prepare-timeout" data-config="prepareTimeout" min="10" max="180"></label></div>
@@ -72,6 +70,31 @@
         </div>
       </section><section id="dr-history-pane" class="dr-pane"><h5 data-fold="hist"><span data-dr-i18n="repair.label.41"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="hist"><div class="dr-hist" id="dr-hist"><span data-dr-i18n="repair.noHistory"></span></div></div></section><section class="dr-pane" id="dr-diagnostics-pane">
       <h5 data-fold="channel"><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
+    <div class="dr-page" id="dr-page-rain">
+      <section class="dr-rain-cover">
+        <h3>剧情现写</h3><p>按本局剧情和所选风格，写一张投给下一条回复的纸条。</p>
+        <div class="dr-rain-cover-foot"><span id="dr-rain-model"></span>
+          <button class="dr-btn" type="button" id="dr-rain-write">现在写一张</button></div>
+      </section>
+      <div id="dr-rain-msg" class="dr-msg" role="status"></div>
+      <div id="dr-rain-error" class="dr-msg err" role="status" hidden></div>
+      <section class="dr-pane dr-rain-sheet">
+        <h5>这一幕的风格</h5>
+        <div id="dr-rain-tags" role="group" aria-label="剧情风格，可多选"></div>
+        <label class="dr-field"><span>自定义口味</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
+        <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动现写</label>
+          <span id="dr-rain-schedule"></span></div>
+        <div class="dr-g2">
+          <label class="dr-field"><span>间隔（玩家发言次数）</span><input id="dr-rain-every" type="number" min="1" max="50"></label>
+          <label class="dr-field"><span>最近正文（消息条数）</span><input id="dr-rain-floors" type="number" min="1" max="20"></label>
+        </div>
+        <button class="dr-btn sm" type="button" id="dr-rain-save">保存设置</button>
+      </section>
+      <section class="dr-pane dr-rain-slip" id="dr-rain-result" hidden>
+        <details id="dr-rain-reveal"><summary id="dr-rain-caption">查看纸条</summary><p id="dr-rain-text"></p></details>
+        <button type="button" class="dr-btn sm" id="dr-rain-withdraw">撤下待投纸条</button>
+      </section>
+    </div>
     <div class="dr-page" id="dr-page-coord">
       <section class="dr-pane" id="dr-coord-controls"><h5 data-dr-i18n="layout.coord"></h5>
         <div class="dr-row">

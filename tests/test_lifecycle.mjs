@@ -93,8 +93,7 @@ async function nonstreamReply(env, text = '这是成功保存的主回复。') {
 {
     T.group('用户入库后才准备和展开宏');
     const env = await boot({
-        chat: [botMsg('他抬头看了你一眼。')], cfg: { poolUseContext: true },
-        plan: { reply: '{"ids":["p-1"],"reason":"回应当轮输入"}' },
+        chat: [botMsg('他抬头看了你一眼。')], cfg: { poolUseContext: true, chimeInjectCount: 1 },
     });
     await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'normal', {}, false);
     T.eq('早期事件不抽卡', counts(env).reserved, 0);
@@ -104,9 +103,9 @@ async function nonstreamReply(env, text = '这是成功保存的主回复。') {
     await interceptGeneration(env);
     T.eq('第一轮用户消息即可抽卡', counts(env).reserved, 1);
     T.eq('准备锚点取本轮用户楼', env.state.readState().lastPreparedAnchor, env.host.anchorOf(env.host.messages()));
-    T.ok('筛选请求包含本轮消息', JSON.stringify(env.calls).includes('这是本轮才刚刚发送的消息。'));
+    T.eq('旧版开启过互动筛选也走本地盲投', env.calls.length, 0);
     const prompt = await emitPromptReady(env);
-    T.ok('实际展开的system消息包含纸条', prompt.some(m => m.role === 'system' && m.content.includes('剧情纸条1')));
+    T.ok('实际展开的system消息包含纸条', prompt.some(m => m.role === 'system' && m.content.includes(env.state.readState().activeCards[0].hook)));
     await nonstreamReply(env);
     T.eq('成功回复后才扣卡', counts(env).used, 1);
 }

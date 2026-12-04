@@ -1,3 +1,5 @@
+import { usesPool } from './config.js';
+import { STYLES, rainOptions } from './rain.js';
 import { t } from './text.js';
 import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
@@ -11,7 +13,7 @@ let pending = 0, poll = null, pollCount = 0;
 let deliveryIntent = null, resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
 let poolPage = 0, poolInventoryVisible = false, poolCategory = 'plot';
-let prefs = {}, theme = 'day';
+let prefs = {}, theme = 'day', switchingMode = false;
 
 function $(id) { return document.getElementById(id); }
 function app() { return window.__baobaodaiApp; }
@@ -232,6 +234,54 @@ function renderPool(r) {
     if (!filtered.length) host.textContent = t('pool.categoryEmpty');
 }
 
+const rainFields = ['custom', 'every', 'floors'];
+
+async function saveRainFields(api, id) {
+    const fields = rainFields.map(key => $('dr-rain-' + key));
+    const revisions = fields.map(e => inputRevision.get(e.id));
+    await api.saveRainOptions(Object.fromEntries(fields.map((e, i) => [rainFields[i], value(e)])), id);
+    fields.forEach((e, i) => { if (revisions[i] === inputRevision.get(e.id)) dirty.delete(e.id); });
+    return { ok: true, reason: '本局设置已保存' };
+}
+
+function showPage(page) {
+    panel.querySelectorAll('.dr-tab').forEach(tab => {
+        const active = tab.dataset.page === page;
+        tab.classList.toggle('on', active);
+        tab.setAttribute('aria-selected', String(active));
+    });
+    panel.querySelectorAll('.dr-page').forEach(el => el.classList.toggle('on', el.id === 'dr-page-' + page));
+    $('dr-panel-body').scrollTop = 0;
+}
+
+function renderRain(r, changed) {
+    const s = r.state, o = rainOptions(s), blocked = !r.chatId || pending > 0 || !!r.busy;
+    const page = panel.querySelector('.dr-tab.on')?.dataset.page;
+    const mode = s.rainMode ? 'rain' : 'chime';
+    if (!switchingMode && page !== 'coord' && page !== mode) showPage(mode);
+    if (changed) { $('dr-rain-reveal').open = false; msg('dr-rain-msg', ''); }
+    $('dr-rain-model').textContent = '空投模型 · ' + (r.cfg.eyeApiUrl && r.cfg.eyeModel || '待配置');
+    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言写一张' : '仅手动现写';
+    $('dr-rain-auto').checked = o.auto;
+    $('dr-rain-auto').disabled = blocked;
+    for (const b of $('dr-rain-tags').children) {
+        b.setAttribute('aria-pressed', String(o.tags.includes(b.textContent)));
+        b.disabled = blocked;
+    }
+    rainFields.forEach(key => fill($('dr-rain-' + key), o[key], changed));
+    $('dr-rain-save').disabled = blocked;
+    $('dr-rain-write').disabled = blocked || !s.rainMode || !!s.rainPending;
+    $('dr-rain-withdraw').hidden = !s.rainPending;
+    const last = s.rainPending || s.rainHistory?.at(-1);
+    if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
+    $('dr-rain-result').dataset.id = last?.id || '';
+    $('dr-rain-result').hidden = !last;
+    $('dr-rain-caption').textContent = s.rainPending ? '待投纸条 · 点击揭晓' : '上次已投 · 点击回看';
+    $('dr-rain-text').textContent = last?.text || '';
+    $('dr-rain-error').textContent = s.rainError || '';
+    $('dr-rain-error').hidden = !s.rainError;
+}
+
 function render(r) {
     const s = r.state, c = r.cfg, changed = currentChat !== r.chatId;
     if (changed) {
@@ -263,11 +313,9 @@ function render(r) {
         if (c.relaySchemaVersion === 1 && /^(eyeApi|coordApi|eyeModel|coordModel|coordUseEye)/.test(e.dataset.config)) return;
         fill(e, c[e.dataset.config], changed);
     });
-    fill($('dr-pool-use-context'), c.poolUseContext !== false, changed);
-    $('dr-pool-use-context').disabled = pending > 0;
-    $('dr-pool-use-context').closest('label').hidden = c.chimeMode !== 'pool';
-    panel.querySelectorAll('[data-pool-only]').forEach(e => { e.hidden = c.chimeMode !== 'pool'; });
-    panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = c.chimeMode === 'pool'; });
+    renderRain(r, changed);
+    panel.querySelectorAll('[data-pool-only]').forEach(e => { e.hidden = !usesPool(s, c); });
+    panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = usesPool(s, c); });
     chatUI.render(r);
     relayUI.renderRelays(c);
     ['chime', 'coord'].forEach(kind => {
@@ -402,15 +450,39 @@ function bind() {
         prefs.ballHidden = hidden; remember();
     });
     panel.querySelectorAll('.dr-tab').forEach(tab => {
-        on(tab, 'click', () => {
-            panel.querySelectorAll('.dr-tab').forEach(x => {
-                x.classList.toggle('on', x === tab);
-                x.setAttribute('aria-selected', x === tab ? 'true' : 'false');
-            });
-            panel.querySelectorAll('.dr-page').forEach(x => x.classList.toggle('on', x.id === 'dr-page-' + tab.dataset.page));
-            $('dr-panel-body').scrollTop = 0;
+        on(tab, 'click', async () => {
+            const page = tab.dataset.page;
+            if (page === 'coord' || !currentChat || !snap) { showPage(page); return; }
+            if (switchingMode) return;
+            const rain = page === 'rain';
+            if (!!snap.state.rainMode === rain) { showPage(page); return; }
+            switchingMode = true;
+            showPage(page);
+            const chatId = currentChat;
+            try {
+                await app().setRainMode(rain, chatId);
+            } catch (error) {
+                if (currentChat === chatId) msg(rain ? 'dr-rain-msg' : 'dr-msg1', error.message, 'err');
+            } finally { switchingMode = false; await refresh(); }
         });
     });
+    STYLES.forEach(tag => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = tag;
+        on(button, 'click', () => act('dr-rain-msg', a => a.saveRainOptions({ toggleTag: tag }, currentChat)));
+        $('dr-rain-tags').appendChild(button);
+    });
+    on($('dr-rain-auto'), 'change', function () {
+        const auto = this.checked;
+        act('dr-rain-msg', a => a.saveRainOptions({ auto }, currentChat));
+    });
+    click('dr-rain-save', 'dr-rain-msg', a => saveRainFields(a, currentChat));
+    click('dr-rain-write', 'dr-rain-msg', async a => {
+        const id = currentChat;
+        if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(a, id);
+        return a.writeRainNow(id);
+    });
+    click('dr-rain-withdraw', 'dr-rain-msg', a => a.withdrawRain(currentChat));
     panel.querySelectorAll('h5[data-fold]').forEach(head => {
         head.tabIndex = 0;
         head.setAttribute('role', 'button');
@@ -458,13 +530,6 @@ function bind() {
             if (category === 'auto') selected = checked ? ['auto'] : [];
             else if (checked) selected.push(category);
             act('dr-category-msg', api => api.saveCfg({ poolDrawCategories: selected }));
-        });
-    });
-    on($('dr-pool-use-context'), 'change', function () {
-        const e = this, enabled = e.checked;
-        act('dr-msg1', async api => {
-            try { return await api.saveCfg({ poolUseContext: enabled }); }
-            finally { dirty.delete(e.id); const current = await api.snapshot(); e.checked = current.cfg.poolUseContext !== false; }
         });
     });
     on($('dr-pool-toggle'), 'click', () => { poolInventoryVisible = !poolInventoryVisible; renderPoolVisibility(); });

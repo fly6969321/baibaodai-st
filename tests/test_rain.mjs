@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { setupDom, createContext, installFetch, botMsg, userMsg, hiddenMsg, presetWith, BOTH_ENTRIES, TYPES, beginGeneration, emitPromptReady } from './harness.mjs';
+
+setupDom();
+const memory = botMsg('很早的正文，已被总结覆盖。');
+memory.extra = { memory: '契约的副本一直少一页。' };
+const older = botMsg('<details><summary>剧情小结</summary>律师把蓝信封还给她。</details><summary>约好再查印章。</summary>');
+const long = botMsg('长'.repeat(4000) + '最后一句，红章倒了。');
+const env = createContext({ chat: [memory, older, hiddenMsg('隐藏楼的暗号'), long], preset: presetWith([]) });
+env.ctx.extensionSettings.baobaodai = { chimeEnabled: false, coordEnabled: false, eyeApiUrl: 'https://rain.test/v1', eyeModel: 'writer' };
+const plan = { reply: '{"text":"信封上的倒章与收据缺角刚好吻合。"}' };
+const calls = installFetch(plan), serve = globalThis.fetch;
+let delayed;
+globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith('panel.html')) return { ok: true, text: () => fs.readFileSync(new URL('../panel.html', import.meta.url), 'utf8') };
+    if (delayed) await delayed;
+    return serve(url, options);
+};
+const { app, ready } = await import('../engine.js');
+const H = await import('../host.js'), S = await import('../state.js');
+await import('../index.js'); await globalThis.__bbdReady; await ready();
+const id = H.chatKey();
+const state = () => S.readState();
+const send = userText => beginGeneration(env, 'normal', { userText });
+async function reply() {
+    env.ctx.chat.push(botMsg('她收起信封。'));
+    await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'normal');
+    await env.emitter.emit(TYPES.GENERATION_ENDED);
+}
+const suites = [];
+async function test(name, run) { await run(); suites.push(name); console.log('✓', name); }
+
+await test('页签顺序、模式切换和本局选项', async () => {
+    assert.deepEqual([...document.querySelectorAll('.dr-tab')].map(b => b.dataset.page), ['chime', 'rain', 'coord']);
+    document.querySelector('[data-page=rain]').click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(state().rainMode, true);
+    document.querySelector('[data-page=coord]').click(); assert.equal(state().rainMode, true);
+    await app.saveRainOptions({ every: 3, floors: 2, custom: '轻微的反讽', toggleTag: '伏笔回收' }, id);
+    assert.equal(calls.length, 0);
+});
+await test('现写收到已有总结、小结、两楼完整正文和风格，不读卡池或隐藏楼', async () => {
+    await S.change(s => { s.pool.cards.push({ id: 'secret', hook: '卡池机密', status: 'available' }); });
+    env.ctx.chat.push(userMsg('她把收据放在桌上。'));
+    const r = await app.writeRainNow(id); assert.equal(r.ok, true, r.reason);
+    const body = calls.at(-1).body; assert.equal(body.model, 'writer');
+    const input = body.messages[1].content;
+    for (const fragment of ['一直少一页','律师把蓝信封','约好再查印章','最后一句，红章倒了','她把收据放在桌上','轻微的反讽','伏笔回收']) assert.ok(input.includes(fragment), fragment);
+    assert.doesNotMatch(input, /隐藏楼的暗号|卡池机密|已被总结覆盖/);
+    assert.equal((await app.writeRainNow(id)).ok, false); assert.equal(calls.length, 1);
+});
+await test('仅投主请求；停止、被删的注入保留；成功后重 roll 不重投', async () => {
+    const cue = state().rainPending;
+    const cont = await beginGeneration(env, 'continue');
+    assert.ok(!cont.some(m => m.content.includes(cue.text))); await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    const request = await beginGeneration(env);
+    assert.ok(request.some(m => m.role === 'system' && m.content.includes(cue.text)));
+    assert.deepEqual(await emitPromptReady(env, 'quiet', [], { raw: true }), []);
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    assert.equal(state().rainPending.id, cue.id);
+    const lost = await beginGeneration(env); lost.splice(lost.findIndex(m => m.content.includes(cue.text)), 1);
+    await reply(); assert.equal(state().rainPending.id, cue.id);
+    await beginGeneration(env); await reply();
+    assert.equal(state().rainPending, null); assert.equal(state().rainHistory.at(-1).id, cue.id);
+    const retry = await beginGeneration(env, 'swipe');
+    assert.ok(!retry.some(m => m.content.includes(cue.text))); assert.equal(calls.length, 1);
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
+});
+await test('第三次玩家发言才调用，并在本次回复前投送', async () => {
+    plan.reply = '{"text":"账本的下一页已经有人替她签过名。"}';
+    const count = calls.length;
+    await send('第一句'); await reply(); await send('第二句'); await reply();
+    assert.equal(calls.length, count);
+    await beginGeneration(env, 'normal', { dryRun: true }); assert.equal(calls.length, count);
+    const request = await send('第三句：翻开账本');
+    assert.equal(calls.length, count + 1);
+    assert.match(calls.at(-1).body.messages[1].content, /第三句：翻开账本/);
+    assert.ok(request.some(m => m.content.includes('已经有人替她签过名'))); await reply();
+});
+await test('手动模式、撤回、切回盲投和切换聊天期间的迟到请求', async () => {
+    await app.saveRainOptions({ auto: false, every: 1 }, id);
+    const n = calls.length;
+    await send('只手动'); await reply(); assert.equal(calls.length, n);
+    plan.reply = '{"text":"门缝里落下一枚钥匙。"}';
+    assert.ok((await app.writeRainNow(id)).ok);
+    await app.withdrawRain(id);
+    const prompt = await send('撤回后'); await reply(); assert.ok(!prompt.some(m => m.content.includes('一枚钥匙')));
+    let release;
+    delayed = new Promise(r => { release = r; });
+    const old = app.writeRainNow(id);
+    await new Promise(r => setTimeout(r, 15));
+    await app.setRainMode(false, id); release(); delayed = null;
+    assert.equal((await old).ok, false); assert.equal(state().rainPending, null);
+    assert.ok(state().pool.cards.some(c => c.id === 'secret' && c.status === 'available'));
+    const previousMeta = env.ctx.chatMetadata;
+    env.ctx.chatMetadata = {}; env.ctx.chatId = 'another';
+    await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+    assert.equal(state().rainMode, undefined); assert.equal(state().rainHistory, undefined);
+    assert.throws(() => app.setRainMode(true, id), /切换/);
+    assert.equal(previousMeta.baobaodai.rainOptions.custom, '轻微的反讽');
+});
+await test('已有空投预留随模式暂停，切回后原纸条只扣一次', async () => {
+    const here = H.chatKey();
+    env.ctx.chatCompletionSettings = presetWith(BOTH_ENTRIES);
+    await app.saveCfg({ chimeEnabled: true, poolTotalCount: 2, poolPlotOn: true, poolEmotionOn: false, chimeInjectCount: 1 });
+    plan.reply = '剧情|老照片背面多了一行字\n剧情|抽屉里压着半张票根';
+    const built = await app.buildPool({ confirmed: true, expectedChatId: here });
+    assert.ok(built.ok, built.reason);
+    const count = calls.length;
+    const blind = await app.drawNow(); assert.ok(blind.ok, blind.reason);
+    assert.equal(calls.length, count);
+    const held = blind.cards[0];
+    await app.setRainMode(true, here);
+    assert.equal(H.getChatVar(S.CHIME_VAR), '');
+    plan.reply = '{"text":"寄信人的袖口露出一个蓝色印记。"}';
+    assert.ok((await app.writeRainNow(here)).ok);
+    const live = await send('现在打开');
+    assert.ok(live.some(m => m.content.includes('蓝色印记')));
+    assert.ok(!live.some(m => m.content.includes(held.hook)));
+    await reply();
+    assert.equal(state().pool.cards.find(c => c.id === held.id).status, 'reserved');
+    await app.setRainMode(false, here);
+    const resumed = await send('继续'); assert.ok(resumed.some(m => m.content.includes(held.hook)));
+    assert.ok(!resumed.some(m => m.content.includes('蓝色印记')));
+    await reply();
+    assert.equal(state().pool.cards.find(c => c.id === held.id).status, 'used');
+    assert.equal(calls.length, count + 1);
+});
+console.log(suites.length + ' 组剧情现写测试通过');

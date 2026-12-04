@@ -10,7 +10,7 @@ function loreKeys(e) {
     return Array.isArray(keys) ? keys : [];
 }
 
-async function loreExcerpt(story) {
+export async function loreExcerpt(story) {
     const entries = await H.loreEntries();
     const lore = [];
     let size = 0;
@@ -27,7 +27,7 @@ async function loreExcerpt(story) {
     return lore;
 }
 
-export async function buildContext(job, ms, s, selection) {
+export async function buildContext(job, ms, s) {
     await guard(job);
     const parts = [];
     if (s.tone) parts.push('【用户基调｜叙事偏好】\n' + H.cut(s.tone, 2000));
@@ -37,7 +37,7 @@ export async function buildContext(job, ms, s, selection) {
     }
     const persona = H.personaSection();
     if (persona) parts.push('【用户角色】\n' + H.cut(persona, 2000));
-    const recent = H.liveMessages(ms).slice(-(selection ? config.poolContextMessages : config.contextRounds * 2 + 2));
+    const recent = H.liveMessages(ms).slice(-(config.contextRounds * 2 + 2));
     const story = recent.map(m => (m.role === 'user' ? '用户' : (m.name || '角色')) + '：' + H.cut(m.text, 2200)).join('\n\n');
     const lore = await loreExcerpt(story);
     await guard(job);
@@ -46,7 +46,7 @@ export async function buildContext(job, ms, s, selection) {
     if (scenario) parts.push('【当前场景】\n' + H.cut(scenario, 2000));
     if (s.activeCards.length) parts.push('【当前候选｜状态=' + s.floatStage + '；不是已发生事实】\n' + JSON.stringify(s.activeCards));
     if (s.history.length) parts.push('【最近五组投放记录｜delivered 仅表示纸条已随请求投送，不代表剧情发生；confirmedAt 表示手动确认；旧版 fulfilled 未必经用户确认，仍须以正文核实】\n' + JSON.stringify(s.history.slice(-5)));
-    if (!selection && s.coordLog.length) parts.push('【此前场外小叮当｜需验收，不能当事实】\n' + s.coordLog.slice(-2).map(g => H.cut(g.text, 1200)).join('\n'));
+    if (s.coordLog.length) parts.push('【此前场外小叮当｜需验收，不能当事实】\n' + s.coordLog.slice(-2).map(g => H.cut(g.text, 1200)).join('\n'));
     parts.push('【最近正文】\n' + story);
     return parts.join('\n\n');
 }

@@ -117,7 +117,7 @@ async function runTurn(env, type, opts) {
     T.ok('运行时挂到 window', typeof globalThis.window.__baobaodaiApp === 'object');
     T.ok('面板 DOM 已插入', !!document.getElementById('dr-panel'));
     T.ok('浮标 DOM 已插入', !!document.getElementById('dr-ball'));
-    T.eq('两个页签', document.querySelectorAll('.dr-tab').length, 2);
+    T.eq('三个页签按投放顺序排列', [...document.querySelectorAll('.dr-tab')].map(t => t.dataset.page), ['chime', 'rain', 'coord']);
     const ids = (PANEL_HTML.match(/id="([^"]+)"/g) || []).map(x => x.slice(4, -1));
     const missing = ids.filter(id => !document.getElementById(id));
     T.eq('结构中的 id 全部可取到', missing, []);
@@ -312,15 +312,17 @@ async function runTurn(env, type, opts) {
 
 // ── 11. 直连与后端回落 ────────────────────────────────────────
 {
-    const env = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { reply: '{"ids":["p-1"],"reason":"贴合"}' } });
+    const env = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { reply: '{"text":"寄信人留下了两种不同的署名。"}' } });
     T.group('双通道');
-    const r = await env.engine.app.drawNow();
+    await env.engine.app.setRainMode(true, env.host.chatKey());
+    const r = await env.engine.app.writeRainNow(env.host.chatKey());
     T.ok('直连成功就用直连', r.ok, r.reason);
     T.ok('请求打到中转站', globalThis.fetch.calls.some(c => c.url === 'https://relay.test/v1/chat/completions'));
     T.ok('没走后端', !globalThis.fetch.calls.some(c => c.url.indexOf('/api/backends/') === 0));
 
-    const env2 = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { corsBlocked: true, reply: '{"ids":["p-1"],"reason":"贴合"}' } });
-    const r2 = await env2.engine.app.drawNow();
+    const env2 = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { corsBlocked: true, reply: '{"text":"寄信人留下了两种不同的署名。"}' } });
+    await env2.engine.app.setRainMode(true, env2.host.chatKey());
+    const r2 = await env2.engine.app.writeRainNow(env2.host.chatKey());
     T.ok('跨域被拦仍然成功', r2.ok, r2.reason);
     const backend = globalThis.fetch.calls.filter(c => c.url.indexOf('/api/backends/chat-completions/generate') === 0);
     T.eq('自动改走酒馆后端', backend.length, 1);
@@ -330,7 +332,8 @@ async function runTurn(env, type, opts) {
     T.ok('带 CSRF 头', !!backend[0].headers['X-CSRF-Token']);
 
     const env3 = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { httpStatus: 401 } });
-    const r3 = await env3.engine.app.drawNow();
+    await env3.engine.app.setRainMode(true, env3.host.chatKey());
+    const r3 = await env3.engine.app.writeRainNow(env3.host.chatKey());
     T.ok('401 不回落、直接报鉴权失败', !r3.ok && /鉴权失败/.test(r3.reason), r3.reason);
     T.eq('401 不重复打第二条通道', globalThis.fetch.calls.length, 1);
 }
@@ -595,14 +598,17 @@ function emptyPoolState(extra) {
 }
 {
     let attempt = 0;
-    const env = await boot({ cfg: { coordEnabled: false, poolUseContext: true }, state: pooledState(),
-        plan: { reply: () => ++attempt === 1 ? 'bad json' : '{"ids":["p-1"],"reason":"本次有效"}' } });
-    await beginGeneration(env, 'normal');
+    const env = await boot({ cfg: { coordEnabled: false }, state: pooledState(),
+        plan: { reply: () => ++attempt === 1 ? 'bad json' : '{"text":"投递员悄悄抽走了最下面的信。"}' } });
+    await env.engine.app.setRainMode(true, env.host.chatKey());
+    await env.engine.app.saveRainOptions({ every: 1 }, env.host.chatKey());
+    await beginGeneration(env, 'normal', { userText: '刚才谁在门口？' });
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
-    T.eq('选卡失败没有锁死当前用户锚点', env.state.readState().lastPreparedAnchor, '');
-    await beginGeneration(env, 'normal');
-    T.eq('同一用户输入重试确实重新选卡', attempt, 2);
-    T.eq('有效重试正常预留选择结果', env.state.readState().pool.pending.ids, ['p-1']);
+    T.eq('现写失败没有锁死当前用户锚点', env.state.readState().lastPreparedAnchor, '');
+    const prompt = await beginGeneration(env, 'normal');
+    T.eq('同一用户输入可重试现写', attempt, 2);
+    T.ok('有效重试直接进入主请求', prompt.some(m => m.content.includes('投递员悄悄抽走')));
+
 }
 
 process.exit(T.report('百宝袋酒馆版 · 回归测试') ? 1 : 0);

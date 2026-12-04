@@ -107,7 +107,7 @@ export async function sendDingChat(request, expectedChat, generating) {
             const m = ms[floor];
             if (m && !m.hidden && m.role !== 'system') targets.set(floor, { ...m, original: m.raw.mes });
         }
-        const context = await buildContext(job, ms, initial, false);
+        const context = await buildContext(job, ms, initial);
         const currentDirection = initial.chatCue?.text || initial.coordText || '';
         const history = [];
         let remaining = 24000;

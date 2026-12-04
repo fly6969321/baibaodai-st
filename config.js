@@ -3,7 +3,7 @@ import { relayBase, clearDirectCache } from './relay.js';
 import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT } from './prompts.js';
 
 export const DEFAULTS = {
-    chimeMode: 'pool', poolModeVersion: 1, poolAutoInit: false, poolTotalCount: 200, poolContextMessages: 6, poolUseContext: true,
+    chimeMode: 'pool', poolModeVersion: 1, poolAutoInit: false, poolTotalCount: 200,
     poolPlotOn: true, poolEmotionOn: true, poolNsfwOn: false, poolAdults: false,
     poolPrompt: POOL_PROMPT, poolTimeout: 300, poolDrawCategory: 'auto',
     chimeEnabled: true, chimeN: 5, chimeCandidates: 3, chimeInjectCount: 3,
@@ -38,15 +38,19 @@ export function normalizeCfg(raw) {
     ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
     c.coordPreset = String(String(c.coordPreset || '').trim() && c.coordPreset !== LEGACY_COORD_PROMPT ? c.coordPreset : COORD_PROMPT);
-    ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults', 'poolUseContext'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
+    ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.poolPrompt = cut(String(c.poolPrompt || '').trim() && c.poolPrompt !== LEGACY_POOL_PROMPT ? c.poolPrompt : POOL_PROMPT, 4000);
-    c.poolTotalCount = int(c.poolTotalCount, 200, 1, 600); c.poolContextMessages = int(c.poolContextMessages, 6, 1, 100);
+    c.poolTotalCount = int(c.poolTotalCount, 200, 1, 600);
+    delete c.poolUseContext; delete c.poolContextMessages;
     c.poolTimeout = int(c.poolTimeout, 300, 10, 600);
     if (['auto', 'plot', 'emotion', 'nsfw'].indexOf(c.poolDrawCategory) < 0) c.poolDrawCategory = 'auto';
     const selected = Array.isArray(c.poolDrawCategories) ? c.poolDrawCategories : [c.poolDrawCategory];
     c.poolDrawCategories = selected.indexOf('auto') >= 0 ? ['auto'] : ['plot', 'emotion', 'nsfw'].filter(k => selected.indexOf(k) >= 0);
     return normalizeRelays(c);
 }
+
+// Older installations may still explicitly select the original dynamic generator.
+export function usesPool(s, c = config) { return c.chimeMode === 'pool' || s.rainMode === false; }
 
 export function normalizeRelays(c) {
     if (c.relaySchemaVersion !== undefined && c.relaySchemaVersion !== 1) throw Error('未知中转配置版本，请勿覆盖原配置');
