@@ -2,7 +2,7 @@ import * as H from './host.js';
 import { config, usesPool, loadCfg, apiConfig } from './config.js';
 import {
     jobs, epoch, readState, change, guard, scope, startJob, stop, cancelAll, notify,
-    poolOf, newPool, releasePool, consumePool, archiveActive, localEdit, setDiagnostic, getDiagnostic,
+    poolOf, poolPrompt, newPool, releasePool, consumePool, archiveActive, localEdit, setDiagnostic, getDiagnostic,
 } from './state.js';
 import { openingSource } from './context.js';
 import { comparePoolSources } from './pool-source.js';
@@ -273,15 +273,66 @@ export async function bindPool(job, channelAvailable = true) {
     }, job);
 }
 
+function sampleAvailable(p) {
+    const selected = config.poolDrawCategories;
+    const list = p.cards.filter(c => c.status === 'available' && (selected.indexOf('auto') >= 0 || selected.indexOf(c.category) >= 0));
+    if (!list.length) throw Error('所选分类已无可用纸条；不会重复抽已投纸条，也不会自动付费补池');
+    const shuffled = list.slice();
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[k]] = [shuffled[k], shuffled[i]];
+    }
+    return shuffled.slice(0, config.chimeInjectCount);
+}
+
+// The next manually staged batch has its own reservation. A reroll borrows
+// other available cards for this single generation and leaves that batch alone.
+export function releasePoolReroll(s) {
+    const p = poolOf(s);
+    if (!p.reroll) return;
+    const ids = new Set(p.reroll.ids);
+    for (const c of p.cards) if (ids.has(c.id) && c.status === 'reserved') c.status = 'available';
+    delete p.reroll;
+}
+
+export async function rerollPool(previous, ms, job) {
+    let prompt;
+    await change(s => {
+        const p = poolOf(s);
+        if (s.turnDelivery?.key !== previous.key || s.rainMode || s.paused || p.status === 'stale') throw Error('当前投放已变化');
+        const cards = sampleAvailable(p);
+        const ids = cards.map(c => c.id);
+        for (const c of cards) c.status = 'reserved';
+        p.reroll = { key: job.chatId + ':' + job.generationId, ids, round: H.assistantRound(ms.slice(0, previous.floor)) };
+        prompt = poolPrompt(cards);
+    }, job);
+    return { mode: 'pool', key: previous.key, prompt };
+}
+
 export async function settlePool(event) {
     if (!event.generationId) return;
     const key = H.chatKey();
     if (!key || String(key) !== String(event.chatId)) return;
     const j = { chatId: key, epoch, deadline: Date.now() + 10000 };
     const s = readState(), p = poolOf(s), pendingKey = String(event.chatId) + ':' + event.generationId;
-    if (!p.pending || p.pending.key !== pendingKey) return;
+    if (p.reroll?.key !== pendingKey && p.pending?.key !== pendingKey) return;
     await change(next => {
         const pool = poolOf(next);
+        if (pool.reroll?.key === pendingKey) {
+            const { ids, round } = pool.reroll;
+            const cards = pool.cards.filter(c => ids.includes(c.id));
+            if (event.ok && event.receipt && cards.length === ids.length && cards.every(c => c.status === 'reserved')) {
+                const at = Date.now();
+                for (const c of cards) Object.assign(c, { status: 'used', usedAt: at, generationKey: pendingKey });
+                const ordered = ids.map(id => cards.find(c => c.id === id)).map(({ id, title, hook, category }) => ({ id, title, hook, category }));
+                next.history.push({ cards: ordered, round, status: 'delivered', mode: 'pool', origin: 'automatic',
+                    selectionMode: 'blind', reroll: true, generationKey: pendingKey, deliveredAt: at, t: at });
+                next.history = next.history.slice(-20);
+                next.turnDelivery = { ...event.receipt, ids };
+            }
+            releasePoolReroll(next);
+            return;
+        }
         if (!pool.pending || pool.pending.key !== pendingKey) return;
         if (event.ok) {
             const ids = pool.pending.ids.slice();
@@ -301,15 +352,7 @@ export async function drawPool(s, round, ms, job, preview) {
     if (!p.source || !p.cards.length) throw Error('本聊天还没有批量卡池，请先点“开始/继续建池”');
     const source = await openingSource(job, ms);
     if (String(p.owner) !== String(job.chatId) || source.fingerprint !== p.source.fingerprint) throw Error('卡池与当前角色/user/开场不匹配，请明确重建；不会混用其他聊天的卡');
-    const selected = config.poolDrawCategories;
-    const list = p.cards.filter(c => c.status === 'available' && (selected.indexOf('auto') >= 0 || selected.indexOf(c.category) >= 0));
-    if (!list.length) throw Error('所选分类已无可用纸条；不会重复抽已投纸条，也不会自动付费补池');
-    const shuffled = list.slice();
-    for (let i = shuffled.length - 1; i > 0; i--) {
-        const k = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[k]] = [shuffled[k], shuffled[i]];
-    }
-    const chosen = shuffled.slice(0, config.chimeInjectCount);
+    const chosen = sampleAvailable(p);
     const ids = chosen.map(c => c.id);
     const reason = '本地盲抽；未调用筛选 API';
     if (preview) return { ok: true, preview: true, cards: chosen, reason };

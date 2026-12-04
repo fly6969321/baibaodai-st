@@ -8,13 +8,13 @@ import {
 import { buildContext } from './context.js';
 import { ask } from './ask.js';
 import {
-    buildPool, resetPool, discardPoolCard, drawPool, validatePoolSource, bindPool, settlePool,
+    buildPool, resetPool, discardPoolCard, drawPool, validatePoolSource, bindPool, settlePool, rerollPool, releasePoolReroll,
     maybeAutoPool, retireOutOfScopeCards, realignPoolSource,
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
-import { setRainMode, saveRainOptions, rainDue, writeRain } from './rain.js';
+import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -87,7 +87,9 @@ async function coordinator(s, round, ms, job, extra) {
 async function pipeline(event, job) {
     loadCfg(); await guard(job);
     const ms = H.messages(), anchor = H.anchorOf(ms);
-    const rain = !!readState().rainMode;
+    let s = readState();
+    if (s.pool.reroll) s = await change(releasePoolReroll, job);
+    const rain = !!s.rainMode;
     if (!rain && !config.chimeEnabled && !config.coordEnabled) return;
     const checked = checkChannels(event.type);
     if (!rain && !checked.chime && !checked.coord) {
@@ -97,7 +99,7 @@ async function pipeline(event, job) {
     }
     const chime = !rain && checked.chime, coord = checked.coord;
     if (!rain) await validatePoolSource(job, ms);
-    let s = readState();
+    s = readState();
     if (s.turnDelivery && s.turnDelivery.anchor !== anchor) {
         s = await change(next => { next.turnDelivery = null; }, job);
     }
@@ -109,7 +111,16 @@ async function pipeline(event, job) {
             next.rerollAnchor = anchor;
             next.ngSuggested = next.rerolls >= 3;
         }, job);
-        return replay;
+        if (!replay) return;
+        try {
+            const replacement = rain ? await rerollRain(s, ms, job, replay) : await rerollPool(replay, ms, job);
+            setDiagnostic('');
+            return replacement;
+        } catch (e) {
+            setDiagnostic(e.message || e);
+            if (rain) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
+            return { mode: replay.mode, key: replay.key, prompt: '' };
+        }
     }
     if (event.continuation || event.groupFollowup || !anchor || s.lastPreparedAnchor === anchor) return;
     let round = await lifecycle(ms, job);
@@ -241,6 +252,7 @@ export async function boot() {
         await validatePoolSource(j, ms);
         const round = H.assistantRound(ms);
         await change(s => {
+            releasePoolReroll(s);
             if (s.lastDrawAt < 0) s.lastDrawAt = round;
             if (s.coordAt < 0) s.coordAt = round;
         }, j);

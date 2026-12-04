@@ -50,7 +50,7 @@ await test('现写收到已有总结、小结、两楼完整正文和风格，�
     assert.doesNotMatch(input, /隐藏楼的暗号|卡池机密|已被总结覆盖/);
     assert.equal((await app.writeRainNow(id)).ok, false); assert.equal(calls.length, 1);
 });
-await test('仅投主请求；停止、被删的注入保留；成功后重 roll 重投同组', async () => {
+await test('仅投主请求；停止、被删的注入保留；成功后重 roll 重新现写', async () => {
     const cue = state().rainPending;
     const cont = await beginGeneration(env, 'continue');
     assert.ok(!cont.some(m => m.content.includes(cue.cards[0]))); await env.emitter.emit(TYPES.GENERATION_STOPPED);
@@ -63,8 +63,10 @@ await test('仅投主请求；停止、被删的注入保留；成功后重 roll
     await reply(); assert.equal(state().rainPending.id, cue.id);
     await beginGeneration(env); await reply();
     assert.equal(state().rainPending, null); assert.equal(state().rainHistory.at(-1).id, cue.id);
+    plan.reply = '{"text":"副本页码之间夹着陌生笔迹。"}';
     const retry = await beginGeneration(env, 'swipe');
-    assert.ok(retry.some(m => m.content.includes(cue.cards[0]))); assert.equal(calls.length, 1);
+    assert.ok(!retry.some(m => m.content.includes(cue.cards[0])));
+    assert.ok(retry.some(m => m.content.includes('陌生笔迹'))); assert.equal(calls.length, 2);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
 });
 await test('第三次玩家发言才调用，并在本次回复前投送', async () => {
@@ -100,11 +102,11 @@ await test('手动模式、撤回、切回盲投和切换聊天期间的迟到�
     assert.throws(() => app.setRainMode(true, id), /切换/);
     assert.equal(previousMeta.baobaodai.rainOptions.custom, '轻微的反讽');
 });
-await test('已有空投预留随模式暂停，切回后原纸条只扣一次', async () => {
+await test('空投重抽新票、停止回库，手动预留给下一轮', async () => {
     const here = H.chatKey();
     env.ctx.chatCompletionSettings = presetWith(BOTH_ENTRIES);
-    await app.saveCfg({ chimeEnabled: true, poolTotalCount: 2, poolPlotOn: true, poolEmotionOn: false, chimeInjectCount: 1 });
-    plan.reply = '剧情|老照片背面多了一行字\n剧情|抽屉里压着半张票根';
+    await app.saveCfg({ chimeEnabled: true, poolTotalCount: 4, poolPlotOn: true, poolEmotionOn: false, chimeInjectCount: 1 });
+    plan.reply = '剧情|老照片背面多了一行字\n剧情|抽屉里压着半张票根\n剧情|地址末尾涂过一遍\n剧情|名单最后是旧名';
     const built = await app.buildPool({ confirmed: true, expectedChatId: here });
     assert.ok(built.ok, built.reason);
     const count = calls.length;
@@ -129,28 +131,46 @@ await test('已有空投预留随模式暂停，切回后原纸条只扣一次',
     assert.equal(calls.length, count + 1);
     const history = state().history.length;
     const replay = await beginGeneration(env, 'swipe');
-    assert.equal(replay.find(m => m.content.includes(held.hook)).content, resumed.find(m => m.content.includes(held.hook)).content);
+    const firstNew = state().pool.cards.find(c => c.status === 'reserved');
+    assert.ok(firstNew && firstNew.id !== held.id);
+    assert.ok(replay.some(m => m.content.includes(firstNew.hook)));
+    assert.ok(!replay.some(m => m.content.includes(held.hook)));
     assert.equal(H.getChatVar(S.CHIME_VAR), '');
-    env.ctx.chat.at(-1).mes = '另一种回答'; env.ctx.chat.at(-1).swipe_id = 1;
-    await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'swipe');
-    await env.emitter.emit(TYPES.GENERATION_ENDED);
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
     assert.equal(state().history.length, history);
-    assert.equal(state().pool.cards.filter(c => c.status === 'used').length, 1);
-    // A second manual draw stays reserved for the next turn. Repeating the old
-    // answer cannot consume it or silently replace the original candidates.
+    assert.equal(state().pool.cards.find(c => c.id === firstNew.id).status, 'available');
     const next = await app.drawNow(); assert.ok(next.ok, next.reason);
+    const timer = state().lastDrawAt;
     await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'regenerate', {}, false);
     env.ctx.chat.pop(); await env.emitter.emit(TYPES.MESSAGE_DELETED);
     await globalThis.baobaodaiGenerationInterceptor(env.ctx.chat, 8000, () => {}, 'regenerate');
     const regen = await emitPromptReady(env, 'regenerate');
-    assert.ok(regen.some(m => m.content.includes(held.hook)));
-    assert.ok(!regen.some(m => m.content.includes(next.cards[0].hook)));
+    const ids = state().pool.reroll.ids;
+    const replacement = state().pool.cards.find(c => ids.includes(c.id));
+    assert.ok(regen.some(m => m.content.includes(replacement.hook)));
+    assert.ok(!regen.some(m => m.content.includes(held.hook) || m.content.includes(next.cards[0].hook)));
     env.ctx.chat.push(botMsg('重新回复')); await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'regenerate');
     await env.emitter.emit(TYPES.GENERATION_ENDED);
-    assert.equal(state().pool.cards.filter(c => c.status === 'used').length, 1);
+    assert.equal(state().pool.cards.filter(c => c.status === 'used').length, 2);
+    assert.deepEqual(state().turnDelivery.ids, ids); assert.equal(state().lastDrawAt, timer);
     const fresh = await send('新的问题'); assert.ok(!fresh.some(m => m.content.includes(held.hook)));
     assert.ok(fresh.some(m => m.content.includes(next.cards[0].hook))); await reply();
     assert.equal(calls.length, count + 1);
+});
+await test('库存耗尽时重 roll 留空，下一轮手动预留保持可用', async () => {
+    const here = H.chatKey();
+    const reserved = await app.drawNow(); assert.ok(reserved.ok);
+    const history = state().history.length;
+    assert.equal(state().pool.cards.filter(c => c.status === 'available').length, 0);
+    const n = calls.length;
+    const rerolled = await beginGeneration(env, 'swipe');
+    assert.ok(!rerolled.some(m => m.content.includes('候选事件，尚未发生')));
+    assert.match(app.snapshot().diagnostic, /无可用纸条/);
+    assert.equal(state().history.length, history);
+    assert.deepEqual(state().pool.pending.ids, reserved.cards.map(c => c.id));
+    assert.equal(calls.length, n);
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    assert.equal(H.chatKey(), here);
 });
 await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到全组；旧版待投仍可读', async () => {
     const here = H.chatKey();
@@ -186,16 +206,48 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     assert.match(calls.at(-1).body.messages[1].content, /本次掷中的风格】\n重逢/);
     const original = prompt.find(m => cards.every(c => m.content.includes(c))).content;
     assert.match(original, /自由选用/); await reply();
-    const histories = state().rainHistory.length;
+    const histories = state().rainHistory.length, cadence = state().rainAt;
+    env.ctx.chat.at(-1).mes = '被刷掉的独有结局'; env.ctx.chat.at(-1).extra = { memory: '被刷掉的独有总结' };
+    await app.saveRainOptions({ toggleTag: '狗血' }, here);
+    const initial = state().turnDelivery;
     for (const type of ['swipe', 'regenerate']) {
-        const replay = await beginGeneration(env, type);
-        assert.ok(replay.some(m => m.content === original));
-        await env.emitter.emit(TYPES.GENERATION_STOPPED);
+        const variants = cards.map((_, i) => type + ' 的新机会 ' + i);
+        plan.reply = JSON.stringify({ cards: variants });
+        const regen = await beginGeneration(env, type);
+        assert.ok(regen.some(m => variants.every(c => m.content.includes(c))));
+        assert.ok(!regen.some(m => m.content === original));
+        const materials = calls.at(-1).body.messages[1].content;
+        assert.doesNotMatch(materials, /被刷掉的独有结局|被刷掉的独有总结/);
+        assert.match(materials, /本次掷中的风格】\n狗血/);
+        if (type === 'swipe') {
+            await env.emitter.emit(TYPES.GENERATION_STOPPED);
+            assert.equal(state().turnDelivery.key, initial.key);
+            assert.equal(state().rainPending, null);
+        } else {
+            env.ctx.chat.at(-1).mes = '新的候选带来另一种结局';
+            await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, type);
+            await env.emitter.emit(TYPES.GENERATION_ENDED);
+        }
     }
-    assert.equal(calls.length, count + 3); assert.equal(state().rainHistory.length, histories);
+    assert.equal(calls.length, count + 5); assert.equal(state().rainHistory.length, histories + 1);
+    assert.notEqual(state().turnDelivery.key, initial.key); assert.equal(state().rainAt, cadence);
+    assert.deepEqual(state().rainHistory.at(-1).cards, cards.map((_, i) => 'regenerate 的新机会 ' + i));
     await app.saveRainOptions({ auto: false }, here);
-    const next = await send('下一轮'); assert.ok(!next.some(m => m.content === original)); await reply();
-    assert.ok(!(await beginGeneration(env, 'swipe')).some(m => m.content === original));
+    const queued = cards.map((_, i) => '留给下一轮的候选 ' + i);
+    plan.reply = JSON.stringify({ cards: queued });
+    assert.ok((await app.writeRainNow(here)).ok);
+    const saved = state().rainPending.id;
+    plan.reply = '无效响应';
+    const failed = await beginGeneration(env, 'swipe');
+    assert.ok(!failed.some(m => m.content.includes('本轮候选剧情纸条')));
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    assert.equal(state().rainPending.id, saved);
+    const next = await send('下一轮');
+    assert.ok(next.some(m => queued.every(c => m.content.includes(c)))); await reply();
+    const noCard = await send('再下一轮'); assert.ok(!noCard.some(m => m.content.includes('本轮候选剧情纸条'))); await reply();
+    const quietCalls = calls.length;
+    assert.ok(!(await beginGeneration(env, 'swipe')).some(m => m.content.includes('本轮候选剧情纸条')));
+    assert.equal(calls.length, quietCalls);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
 });
 console.log(suites.length + ' 组剧情现写测试通过');

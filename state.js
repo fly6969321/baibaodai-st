@@ -84,6 +84,13 @@ export function normalizePoolState(s) {
         if (activePool) { s.activeCards = []; s.floatStage = 'done'; s.floatCard = null; }
     }
     const keepIds = new Set(current ? current.ids : []);
+    if (p.reroll) {
+        const ids = p.reroll.ids;
+        if (typeof p.reroll.key === 'string' && Array.isArray(ids) && ids.length && ids.every(id =>
+            !keepIds.has(id) && p.cards.some(c => c.id === id && c.status === 'reserved'))) {
+            ids.forEach(id => keepIds.add(id));
+        } else delete p.reroll;
+    }
     p.cards.forEach(c => { if (c && c.status === 'reserved' && !keepIds.has(c.id)) c.status = 'available'; });
     s.history.forEach(h => {
         if (h && h.mode === 'pool' && h.status === 'active' && h !== keepHistory) h.status = 'invalidated';
@@ -149,9 +156,7 @@ export function deliveryForReroll(s, event, ms) {
     if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
     if (s.rainMode) return d.mode === 'rain' ? d : null;
     if (d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !config.chimeEnabled || s.paused || s.pool.status === 'stale') return null;
-    const categories = config.poolDrawCategories;
-    return d.ids.every(id => s.pool.cards.some(c => c.id === id && c.status === 'used' &&
-        (categories.includes('auto') || categories.includes(c.category)))) ? d : null;
+    return d.ids.every(id => s.pool.cards.some(c => c.id === id && c.status === 'used')) ? d : null;
 }
 
 export function bindReplayVariable(event, receipt) {
@@ -168,11 +173,19 @@ export function releaseReplayVariable(event) {
 
 export function chimeText(s) {
     if (s.rainMode || !config.chimeEnabled || s.paused) return '';
-    if (replayBinding && replayBinding.chatId === H.chatKey() && s.turnDelivery?.key === replayBinding.receipt.key) return replayBinding.receipt.prompt;
+    if (replayBinding && replayBinding.chatId === H.chatKey()) {
+        const valid = s.turnDelivery?.key === replayBinding.receipt.key &&
+            s.pool.reroll?.key === replayBinding.chatId + ':' + replayBinding.generationId;
+        return valid ? replayBinding.receipt.prompt : '';
+    }
     if (s.floatStage === 'done' || !s.activeCards.length) return '';
+    return poolPrompt(s.activeCards, s.floatStage === 'faded');
+}
+
+export function poolPrompt(cards, faded = false) {
     let header = '【幕后创意空投机｜候选事件，尚未发生】\n以下是可选叙事建议，不是既定事实。不要展示幕后调度；不得替用户决定行动、发言或心理。尊重角色设定、已有事实及用户当轮选择。每轮至多择一自然承接，允许全部暂缓；不得强行把多个事件同时落实。';
-    if (s.floatStage === 'faded') header += '\n这组建议已降为低优先级；是否发生只以聊天正文为准，未发生的不得当作回忆。';
-    return header + '\n' + s.activeCards.map((c, i) => (i + 1) + '. ' + (c.title && c.title !== c.hook ? H.safeText(c.title, 50) + '：' : '') + H.safeText(c.hook, 600)).join('\n');
+    if (faded) header += '\n这组建议已降为低优先级；是否发生只以聊天正文为准，未发生的不得当作回忆。';
+    return header + '\n' + cards.map((c, i) => (i + 1) + '. ' + (c.title && c.title !== c.hook ? H.safeText(c.title, 50) + '：' : '') + H.safeText(c.hook, 600)).join('\n');
 }
 
 export function coordText(s) {

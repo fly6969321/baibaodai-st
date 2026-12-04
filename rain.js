@@ -20,11 +20,12 @@ export function rainOptions(s) { return { ...RAIN_DEFAULTS, ...s.rainOptions }; 
 // v0.7.0 stored a single text in the pending slip and in delivery history.
 export function rainTexts(batch) { return batch?.cards || (batch?.text ? [batch.text] : []); }
 
-export function rollStyle(options) {
+export function rollStyle(options, previousTag) {
     const own = options.extraTags.split(/[、，,;；\n]+/).map(tag => tag.trim()).filter(Boolean);
     const pool = [...new Set([...options.tags, ...own])];
     if (!pool.length) throw Error('请先选择骰池标签，或填写自己的标签');
-    return pool[Math.floor(Math.random() * pool.length)];
+    const choices = pool.length > 1 ? pool.filter(tag => tag !== previousTag) : pool;
+    return choices[Math.floor(Math.random() * choices.length)];
 }
 
 function turns(ms) { return ms.filter(m => !m.hidden && m.role === 'user' && m.text).length; }
@@ -110,15 +111,15 @@ export function rainDue(s, ms) {
     return !!anchor && anchor !== s.rainAnchor && count - (s.rainAt ?? count) >= rainOptions(s).every;
 }
 
-export async function writeRain(s, ms, job) {
+async function generateRainBatch(s, ms, job, previous) {
     if (!s.rainMode) throw Error('请先切到剧情现写');
-    if (s.rainPending) throw Error('已有一组待投纸条');
+    if (!previous && s.rainPending) throw Error('已有一组待投纸条');
     if (H.ctx().mainApi !== 'openai') throw Error('剧情现写需要酒馆使用对话补全接口');
     const o = rainOptions(s);
     const story = rainStory(ms, o.floors);
     if (!story.recent) throw Error('本局还没有可读的剧情正文');
     const anchor = H.anchorOf(ms);
-    const tag = rollStyle(o);
+    const tag = rollStyle(o, previous && (previous.tag || s.rainHistory?.at(-1)?.tag));
     const characters = await H.characterSections(4, {});
     const lore = await loreExcerpt([story.memory, story.earlier, story.recent].filter(Boolean).join('\n'));
     await guard(job);
@@ -147,28 +148,48 @@ export async function writeRain(s, ms, job) {
         if (!text || seen.has(key(text))) throw Error('现写结果为空或有重复纸条，可重试');
         seen.add(key(text));
     }
+    // A swipe can leave the discarded answer (and its summary) in chat until
+    // generation starts. Only material preceding the replaced floor is canon.
+    const live = H.messages();
+    const source = previous ? live.slice(0, previous.floor) : live;
+    if (H.anchorOf(live) !== anchor || JSON.stringify(rainStory(source, o.floors)) !== JSON.stringify(story)) {
+        throw Error('当前剧情已变化，请重新现写');
+    }
+    return { id: 'rain-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), cards, tag };
+}
+
+export async function writeRain(s, ms, job) {
+    const batch = await generateRainBatch(s, ms, job);
     await change(next => {
-        const live = H.messages();
-        if (!next.rainMode || next.rainPending || H.anchorOf(live) !== anchor ||
-            JSON.stringify(rainStory(live, o.floors)) !== JSON.stringify(story)) throw Error('当前剧情已变化，请重新现写');
-        next.rainPending = { id: 'rain-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), cards, tag };
-        next.rainAt = turns(ms); next.rainAnchor = anchor; next.rainError = '';
+        if (!next.rainMode || next.rainPending || H.anchorOf(H.messages()) !== H.anchorOf(ms)) throw Error('当前剧情已变化，请重新现写');
+        next.rainPending = batch;
+        next.rainAt = turns(ms); next.rainAnchor = H.anchorOf(ms); next.rainError = '';
     }, job);
-    return { ok: true, reason: '掷中「' + tag + '」，已写好 ' + cards.length + ' 条' };
+    return { ok: true, reason: '掷中「' + batch.tag + '」，已写好 ' + batch.cards.length + ' 条' };
+}
+
+function batchCue(batch) {
+    const choices = rainTexts(batch).map((text, i) => (i + 1) + '. ' + text);
+    return { id: batch.id, prompt: '【本轮候选剧情纸条】\n由你按当前剧情自由选用合适的纸条，也可以全部暂缓。尚未采用的内容不算已发生。\n' + choices.join('\n') };
 }
 
 export function rainCue(s) {
-    if (!s.rainMode || !s.rainPending) return null;
-    const choices = rainTexts(s.rainPending).map((text, i) => (i + 1) + '. ' + text);
-    return { id: s.rainPending.id, prompt: '【本轮候选剧情纸条】\n由你按当前剧情自由选用合适的纸条，也可以全部暂缓。尚未采用的内容不算已发生。\n' + choices.join('\n') };
+    return s.rainMode && s.rainPending ? batchCue(s.rainPending) : null;
 }
 
-export async function consumeRain(id, chatId, generationEpoch, receipt) {
+export async function rerollRain(s, ms, job, previous) {
+    const batch = await generateRainBatch(s, ms.slice(0, previous.floor), job, previous);
+    return { mode: 'rain', key: previous.key, batch, ...batchCue(batch) };
+}
+
+export async function consumeRain(cue, chatId, generationEpoch, receipt) {
     if (chatId !== H.chatKey() || generationEpoch !== epoch) return;
     await change(s => {
-        if (s.rainPending?.id !== id) return;
-        if (receipt) s.turnDelivery = receipt;
-        s.rainHistory = [...(s.rainHistory || []), s.rainPending].slice(-8);
-        s.rainPending = null;
+        if (cue.batch ? s.turnDelivery?.key !== cue.key : s.rainPending?.id !== cue.id) return;
+        const batch = cue.batch || s.rainPending;
+        s.turnDelivery = { ...receipt, tag: batch.tag };
+        s.rainHistory = [...(s.rainHistory || []), batch].slice(-8);
+        if (!cue.batch) s.rainPending = null;
+        s.rainError = '';
     }, { chatId, epoch: generationEpoch, deadline: Date.now() + 10000 });
 }

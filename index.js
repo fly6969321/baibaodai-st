@@ -1,7 +1,7 @@
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, setDiagnostic, epoch, readState, bindReplayVariable, releaseReplayVariable } from './state.js';
+import { CHIME_VAR, setDiagnostic, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { rainCue, consumeRain } from './rain.js';
 
@@ -66,7 +66,11 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
     const previousStream = H.streamStatus();
     current.previousStream = previousStream && previousStream.processor;
     current.preparing = (async () => {
+        // A failed/cancelled replacement must never pick up a manual cue
+        // queued for the next turn, even when the preparation deadline wins.
+        const previous = current.event.reroll && deliveryForReroll(readState(), current.event, H.messages());
         try { current.replay = await prepare(current.event); } catch (_) {}
+        if (!current.replay && previous) current.replay = { mode: previous.mode, key: previous.key, prompt: '' };
         if (active !== current || current.chatId !== H.chatKey()) return;
         if (current.replay?.mode === 'pool') bindReplayVariable(current.event, current.replay);
         current.anchor = H.anchorOf(H.messages());
@@ -106,15 +110,16 @@ function onRequestReady(data) {
     const state = readState();
     let rain;
     if (!current.event.groupFollowup && !current.event.continuation && state.rainMode) {
-        if (current.replay?.mode === 'rain' && state.turnDelivery?.key === current.replay.key) rain = current.replay;
-        else if (preparedRain && state.rainPending?.id === preparedRain.id) rain = preparedRain;
+        if (current.replay) {
+            if (current.replay.mode === 'rain' && current.replay.batch && state.turnDelivery?.key === current.replay.key) rain = current.replay;
+        } else if (preparedRain && state.rainPending?.id === preparedRain.id) rain = preparedRain;
     }
     if (cue || rain) {
         // Keep the provider's final user message or assistant prefill in place.
         const firstTurn = data.messages.findIndex(m => m.role !== 'system');
         const additions = [rain, cue].filter(Boolean).map(item => ({ role: 'system', content: item.prompt }));
         data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, ...additions);
-        if (rain && rain !== current.replay) current.rain = rain;
+        current.rain = rain;
         current.chatCue = cue;
         current.cueEpoch = epoch;
     }
@@ -166,9 +171,9 @@ async function completeGeneration(stopped) {
         setDiagnostic('本轮最终请求没有包含创意空投变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
-        receipt: ok && !current.replay ? { ...delivery, mode: 'pool', prompt: current.injectionText } : null });
+        receipt: ok ? { ...delivery, mode: 'pool' } : null });
     if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
-        await consumeRain(current.rain.id, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain', prompt: current.rain.prompt });
+        await consumeRain(current.rain, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain' });
     }
     if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
         await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
