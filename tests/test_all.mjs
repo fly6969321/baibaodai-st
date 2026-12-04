@@ -315,6 +315,7 @@ async function runTurn(env, type, opts) {
     const env = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { reply: '{"text":"寄信人留下了两种不同的署名。"}' } });
     T.group('双通道');
     await env.engine.app.setRainMode(true, env.host.chatKey());
+    await env.engine.app.saveRainOptions({ count: 1 }, env.host.chatKey());
     const r = await env.engine.app.writeRainNow(env.host.chatKey());
     T.ok('直连成功就用直连', r.ok, r.reason);
     T.ok('请求打到中转站', globalThis.fetch.calls.some(c => c.url === 'https://relay.test/v1/chat/completions'));
@@ -322,6 +323,7 @@ async function runTurn(env, type, opts) {
 
     const env2 = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { corsBlocked: true, reply: '{"text":"寄信人留下了两种不同的署名。"}' } });
     await env2.engine.app.setRainMode(true, env2.host.chatKey());
+    await env2.engine.app.saveRainOptions({ count: 1 }, env2.host.chatKey());
     const r2 = await env2.engine.app.writeRainNow(env2.host.chatKey());
     T.ok('跨域被拦仍然成功', r2.ok, r2.reason);
     const backend = globalThis.fetch.calls.filter(c => c.url.indexOf('/api/backends/chat-completions/generate') === 0);
@@ -601,7 +603,7 @@ function emptyPoolState(extra) {
     const env = await boot({ cfg: { coordEnabled: false }, state: pooledState(),
         plan: { reply: () => ++attempt === 1 ? 'bad json' : '{"text":"投递员悄悄抽走了最下面的信。"}' } });
     await env.engine.app.setRainMode(true, env.host.chatKey());
-    await env.engine.app.saveRainOptions({ every: 1 }, env.host.chatKey());
+    await env.engine.app.saveRainOptions({ every: 1, count: 1 }, env.host.chatKey());
     await beginGeneration(env, 'normal', { userText: '刚才谁在门口？' });
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
     T.eq('现写失败没有锁死当前用户锚点', env.state.readState().lastPreparedAnchor, '');

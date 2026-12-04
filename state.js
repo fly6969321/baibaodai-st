@@ -8,6 +8,7 @@ export let epoch = 0;
 export const jobs = new Set();
 let queue = Promise.resolve();
 let diagnostic = '';
+let replayBinding = null;
 const repairedStates = new WeakSet();
 
 export function bumpEpoch() { epoch++; }
@@ -138,8 +139,37 @@ export function readState() {
     return s;
 }
 
+// A receipt belongs to the reply floor that actually received the group. A
+// regenerate may already have removed that floor when the interceptor runs.
+export function deliveryForReroll(s, event, ms) {
+    const d = s.turnDelivery;
+    if (!event.reroll || event.groupFollowup || !d || d.chatId !== event.chatId ||
+        d.anchor !== H.anchorOf(ms) || !Number.isInteger(d.floor)) return null;
+    const last = ms.at(-1);
+    if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
+    if (s.rainMode) return d.mode === 'rain' ? d : null;
+    if (d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !config.chimeEnabled || s.paused || s.pool.status === 'stale') return null;
+    const categories = config.poolDrawCategories;
+    return d.ids.every(id => s.pool.cards.some(c => c.id === id && c.status === 'used' &&
+        (categories.includes('auto') || categories.includes(c.category)))) ? d : null;
+}
+
+export function bindReplayVariable(event, receipt) {
+    replayBinding = { chatId: event.chatId, generationId: event.generationId, receipt };
+    syncVars(readState());
+}
+
+export function releaseReplayVariable(event) {
+    if (!replayBinding || (event && replayBinding.generationId !== event.generationId)) return;
+    const owner = replayBinding.chatId;
+    replayBinding = null;
+    if (owner === H.chatKey()) syncVars(readState());
+}
+
 export function chimeText(s) {
-    if (s.rainMode || !config.chimeEnabled || s.paused || s.floatStage === 'done' || !s.activeCards.length) return '';
+    if (s.rainMode || !config.chimeEnabled || s.paused) return '';
+    if (replayBinding && replayBinding.chatId === H.chatKey() && s.turnDelivery?.key === replayBinding.receipt.key) return replayBinding.receipt.prompt;
+    if (s.floatStage === 'done' || !s.activeCards.length) return '';
     let header = '【幕后创意空投机｜候选事件，尚未发生】\n以下是可选叙事建议，不是既定事实。不要展示幕后调度；不得替用户决定行动、发言或心理。尊重角色设定、已有事实及用户当轮选择。每轮至多择一自然承接，允许全部暂缓；不得强行把多个事件同时落实。';
     if (s.floatStage === 'faded') header += '\n这组建议已降为低优先级；是否发生只以聊天正文为准，未发生的不得当作回忆。';
     return header + '\n' + s.activeCards.map((c, i) => (i + 1) + '. ' + (c.title && c.title !== c.hook ? H.safeText(c.title, 50) + '：' : '') + H.safeText(c.hook, 600)).join('\n');

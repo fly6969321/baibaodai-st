@@ -72,16 +72,21 @@
       <h5 data-fold="channel"><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
     <div class="dr-page" id="dr-page-rain">
       <section class="dr-rain-cover">
-        <h3>剧情现写</h3><p>按本局剧情和所选风格，写一张投给下一条回复的纸条。</p>
+        <h3>剧情现写</h3><p>先掷一个标签，再按当前剧情写一组纸条，交给主 RP 模型自由选用。</p>
+        <div id="dr-rain-roll" role="status" hidden></div>
         <div class="dr-rain-cover-foot"><span id="dr-rain-model"></span>
-          <button class="dr-btn" type="button" id="dr-rain-write">现在写一张</button></div>
+          <button class="dr-btn" type="button" id="dr-rain-write">掷骰并现写</button></div>
       </section>
       <div id="dr-rain-msg" class="dr-msg" role="status"></div>
       <div id="dr-rain-error" class="dr-msg err" role="status" hidden></div>
       <section class="dr-pane dr-rain-sheet">
-        <h5>这一幕的风格</h5>
+        <label class="dr-field"><span>每次现写条数</span><select id="dr-rain-count">
+          <option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option><option value="5">5 条</option>
+        </select></label>
+        <h5>标签骰池</h5>
         <div id="dr-rain-tags" role="group" aria-label="剧情风格，可多选"></div>
-        <label class="dr-field"><span>自定义口味</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
+        <label class="dr-field"><span>自定义骰池标签</span><input type="text" id="dr-rain-extraTags" maxlength="180" placeholder="例如，久别重逢、欢喜冤家"></label>
+        <label class="dr-field"><span>补充口味（每次生效）</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
         <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动现写</label>
           <span id="dr-rain-schedule"></span></div>
         <div class="dr-g2">

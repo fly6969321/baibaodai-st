@@ -513,3 +513,9 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-panel .dr-rain-slip summary { cursor: pointer; font-weight: 600; }
 #dr-rain-text { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; }
 #dr-rain-withdraw { margin-top: 10px; }
+
+#dr-panel #dr-rain-tags { display: grid; gap: 8px; }
+#dr-rain-tags fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#dr-rain-tags legend { padding: 0; color: var(--dr-fg2); font-size: 12px; }
+#dr-rain-tags button { margin: 3px 5px 0 0; }
+#dr-rain-roll { color: #e2efcb; font-size: 13px; font-weight: 600; margin: 2px 0 9px; }

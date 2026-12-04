@@ -1,5 +1,5 @@
 import { usesPool } from './config.js';
-import { STYLES, rainOptions } from './rain.js';
+import { STYLE_GROUPS, rainOptions, rainTexts } from './rain.js';
 import { t } from './text.js';
 import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
@@ -234,7 +234,7 @@ function renderPool(r) {
     if (!filtered.length) host.textContent = t('pool.categoryEmpty');
 }
 
-const rainFields = ['custom', 'every', 'floors'];
+const rainFields = ['custom', 'extraTags', 'count', 'every', 'floors'];
 
 async function saveRainFields(api, id) {
     const fields = rainFields.map(key => $('dr-rain-' + key));
@@ -261,10 +261,10 @@ function renderRain(r, changed) {
     if (!switchingMode && page !== 'coord' && page !== mode) showPage(mode);
     if (changed) { $('dr-rain-reveal').open = false; msg('dr-rain-msg', ''); }
     $('dr-rain-model').textContent = '空投模型 · ' + (r.cfg.eyeApiUrl && r.cfg.eyeModel || '待配置');
-    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言写一张' : '仅手动现写';
+    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言写 ' + o.count + ' 条' : '仅手动现写';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
-    for (const b of $('dr-rain-tags').children) {
+    for (const b of $('dr-rain-tags').querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(o.tags.includes(b.textContent)));
         b.disabled = blocked;
     }
@@ -276,8 +276,14 @@ function renderRain(r, changed) {
     if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
     $('dr-rain-result').dataset.id = last?.id || '';
     $('dr-rain-result').hidden = !last;
-    $('dr-rain-caption').textContent = s.rainPending ? '待投纸条 · 点击揭晓' : '上次已投 · 点击回看';
-    $('dr-rain-text').textContent = last?.text || '';
+    const lines = rainTexts(last);
+    const roll = $('dr-rain-roll');
+    roll.hidden = !(r.rainRoll || last?.tag);
+    roll.textContent = r.rainRoll ? '⚄ 掷中「' + r.rainRoll.tag + '」 · 正在写 ' + r.rainRoll.count + ' 条'
+        : last?.tag ? '⚄ 上次掷中「' + last.tag + '」' : '';
+    const rolled = last?.tag ? '掷中「' + last.tag + '」 · ' : '';
+    $('dr-rain-caption').textContent = rolled + (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条 · 点击查看';
+    $('dr-rain-text').textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
     $('dr-rain-error').textContent = s.rainError || '';
     $('dr-rain-error').hidden = !s.rainError;
 }
@@ -466,11 +472,25 @@ function bind() {
             } finally { switchingMode = false; await refresh(); }
         });
     });
-    STYLES.forEach(tag => {
-        const button = document.createElement('button');
-        button.type = 'button'; button.textContent = tag;
-        on(button, 'click', () => act('dr-rain-msg', a => a.saveRainOptions({ toggleTag: tag }, currentChat)));
-        $('dr-rain-tags').appendChild(button);
+    for (const [name, tags] of Object.entries(STYLE_GROUPS)) {
+        const group = document.createElement('fieldset'), legend = document.createElement('legend');
+        legend.textContent = name; group.appendChild(legend);
+        for (const tag of tags) {
+            const button = document.createElement('button');
+            button.type = 'button'; button.textContent = tag;
+            on(button, 'click', () => act('dr-rain-msg', a => a.saveRainOptions({ toggleTag: tag }, currentChat)));
+            group.appendChild(button);
+        }
+        $('dr-rain-tags').appendChild(group);
+    }
+    on($('dr-rain-count'), 'change', function () {
+        const count = Number(this.value);
+        const rev = inputRevision.get(this.id);
+        act('dr-rain-msg', async api => {
+            const result = await api.saveRainOptions({ count }, currentChat);
+            if (rev === inputRevision.get(this.id)) dirty.delete(this.id);
+            return result;
+        });
     });
     on($('dr-rain-auto'), 'change', function () {
         const auto = this.checked;

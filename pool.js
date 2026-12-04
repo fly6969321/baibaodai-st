@@ -284,7 +284,9 @@ export async function settlePool(event) {
         const pool = poolOf(next);
         if (!pool.pending || pool.pending.key !== pendingKey) return;
         if (event.ok) {
+            const ids = pool.pending.ids.slice();
             if (!consumePool(next, pendingKey, false)) return;
+            if (event.receipt) next.turnDelivery = { ...event.receipt, ids };
             next.activeCards = []; next.floatStage = 'done'; next.floatCard = null;
         } else {
             // 失败重试沿用这一组预留，不重新抽
@@ -334,6 +336,7 @@ export async function drawPool(s, round, ms, job, preview) {
 export async function resetPool(confirmed, expectedChatId) {
     if (!confirmed) return { ok: false, reason: '重建会清空本聊天卡池及投放历史索引，请确认' };
     await localEdit(s => {
+        if (s.turnDelivery?.mode === 'pool') s.turnDelivery = null;
         archiveActive(s, 'retired'); s.pool = newPool();
         s.history.forEach(h => { if (h && h.mode === 'pool') h.previousPool = true; });
         s.activeCards = []; s.floatStage = 'done'; s.floatCard = null;

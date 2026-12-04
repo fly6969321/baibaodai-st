@@ -3,7 +3,7 @@ import { config, usesPool, loadCfg, apiConfig, saveCfg, saveRelay, selectRelay, 
 import {
     jobs, epoch, bumpEpoch, readState, change, guard, startJob, stop, cancelAll, notify, busy,
     archiveActive, localEdit, lifecycle, setDiagnostic, getDiagnostic, syncVars, CHIME_VAR, COORD_VAR,
-    poolOf,
+    poolOf, deliveryForReroll,
 } from './state.js';
 import { buildContext } from './context.js';
 import { ask } from './ask.js';
@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain } from './rain.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.7.1';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -96,18 +96,20 @@ async function pipeline(event, job) {
         throw Error(checked.reason);
     }
     const chime = !rain && checked.chime, coord = checked.coord;
-    if (!rain) {
-        await validatePoolSource(job, ms);
-        await bindPool(job, chime);
-    }
+    if (!rain) await validatePoolSource(job, ms);
     let s = readState();
+    if (s.turnDelivery && s.turnDelivery.anchor !== anchor) {
+        s = await change(next => { next.turnDelivery = null; }, job);
+    }
+    const replay = (chime || rain) && deliveryForReroll(s, event, ms);
+    if (!rain && !replay) await bindPool(job, chime);
     if (event.reroll) {
         await change(next => {
             next.rerolls = next.rerollAnchor === anchor ? next.rerolls + 1 : 1;
             next.rerollAnchor = anchor;
             next.ngSuggested = next.rerolls >= 3;
         }, job);
-        return;
+        return replay;
     }
     if (event.continuation || event.groupFollowup || !anchor || s.lastPreparedAnchor === anchor) return;
     let round = await lifecycle(ms, job);
@@ -151,7 +153,7 @@ export function prepare(event) {
             const timeout = new Promise((_, reject) => {
                 timer = setTimeout(() => { stop(j); reject(Error('百宝袋准备超时，主回复正常继续')); }, config.prepareTimeout * 1000);
             });
-            await Promise.race([pipeline(event, j), timeout, j.cancelPromise]);
+            return await Promise.race([pipeline(event, j), timeout, j.cancelPromise]);
         } catch (e) { setDiagnostic(e.message || e); }
         finally { clearTimeout(timer); if (j) { stop(j); jobs.delete(j); } notify(); }
     })();
@@ -221,8 +223,10 @@ function checkChannels(generationType) {
 }
 
 export function snapshot() {
+    const chatId = H.chatKey();
+    const writing = Array.from(jobs).find(job => !job.cancelled && job.chatId === chatId && job.rainRoll);
     return {
-        version: VERSION, cfg: H.clone(config), state: readState(), chatId: H.chatKey(),
+        version: VERSION, cfg: H.clone(config), state: readState(), chatId, rainRoll: writing?.rainRoll,
         channels: checkChannels(), diagnostic: getDiagnostic(), configFault: faultText(), busy: busy(),
     };
 }
@@ -257,8 +261,9 @@ export function onChatChanged() {
 }
 
 // 编辑/删除正文让旧调度失效；回合计数不动（重生成就是先删一楼，清零会让自动空投永远不投）
-export function invalidateGrounding() {
+export function invalidateGrounding(index) {
     return localEdit(s => {
+        if (s.turnDelivery && (index == null || index < s.turnDelivery.floor)) s.turnDelivery = null;
         archiveActive(s, 'invalidated');
         s.activeCards = []; s.floatStage = 'done'; s.floatCard = null;
         s.coordText = ''; s.lastPreparedAnchor = '';

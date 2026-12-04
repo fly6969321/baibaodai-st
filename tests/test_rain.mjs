@@ -37,7 +37,7 @@ await test('页签顺序、模式切换和本局选项', async () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(state().rainMode, true);
     document.querySelector('[data-page=coord]').click(); assert.equal(state().rainMode, true);
-    await app.saveRainOptions({ every: 3, floors: 2, custom: '轻微的反讽', toggleTag: '伏笔回收' }, id);
+    await app.saveRainOptions({ every: 3, floors: 2, count: 1, custom: '轻微的反讽', toggleTag: '伏笔回收' }, id);
     assert.equal(calls.length, 0);
 });
 await test('现写收到已有总结、小结、两楼完整正文和风格，不读卡池或隐藏楼', async () => {
@@ -46,25 +46,25 @@ await test('现写收到已有总结、小结、两楼完整正文和风格，�
     const r = await app.writeRainNow(id); assert.equal(r.ok, true, r.reason);
     const body = calls.at(-1).body; assert.equal(body.model, 'writer');
     const input = body.messages[1].content;
-    for (const fragment of ['一直少一页','律师把蓝信封','约好再查印章','最后一句，红章倒了','她把收据放在桌上','轻微的反讽','伏笔回收']) assert.ok(input.includes(fragment), fragment);
+    for (const fragment of ['一直少一页','律师把蓝信封','约好再查印章','最后一句，红章倒了','她把收据放在桌上','轻微的反讽',state().rainPending.tag]) assert.ok(input.includes(fragment), fragment);
     assert.doesNotMatch(input, /隐藏楼的暗号|卡池机密|已被总结覆盖/);
     assert.equal((await app.writeRainNow(id)).ok, false); assert.equal(calls.length, 1);
 });
-await test('仅投主请求；停止、被删的注入保留；成功后重 roll 不重投', async () => {
+await test('仅投主请求；停止、被删的注入保留；成功后重 roll 重投同组', async () => {
     const cue = state().rainPending;
     const cont = await beginGeneration(env, 'continue');
-    assert.ok(!cont.some(m => m.content.includes(cue.text))); await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    assert.ok(!cont.some(m => m.content.includes(cue.cards[0]))); await env.emitter.emit(TYPES.GENERATION_STOPPED);
     const request = await beginGeneration(env);
-    assert.ok(request.some(m => m.role === 'system' && m.content.includes(cue.text)));
+    assert.ok(request.some(m => m.role === 'system' && m.content.includes(cue.cards[0])));
     assert.deepEqual(await emitPromptReady(env, 'quiet', [], { raw: true }), []);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
     assert.equal(state().rainPending.id, cue.id);
-    const lost = await beginGeneration(env); lost.splice(lost.findIndex(m => m.content.includes(cue.text)), 1);
+    const lost = await beginGeneration(env); lost.splice(lost.findIndex(m => m.content.includes(cue.cards[0])), 1);
     await reply(); assert.equal(state().rainPending.id, cue.id);
     await beginGeneration(env); await reply();
     assert.equal(state().rainPending, null); assert.equal(state().rainHistory.at(-1).id, cue.id);
     const retry = await beginGeneration(env, 'swipe');
-    assert.ok(!retry.some(m => m.content.includes(cue.text))); assert.equal(calls.length, 1);
+    assert.ok(retry.some(m => m.content.includes(cue.cards[0]))); assert.equal(calls.length, 1);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
 });
 await test('第三次玩家发言才调用，并在本次回复前投送', async () => {
@@ -112,6 +112,7 @@ await test('已有空投预留随模式暂停，切回后原纸条只扣一次',
     assert.equal(calls.length, count);
     const held = blind.cards[0];
     await app.setRainMode(true, here);
+    await app.saveRainOptions({ count: 1 }, here);
     assert.equal(H.getChatVar(S.CHIME_VAR), '');
     plan.reply = '{"text":"寄信人的袖口露出一个蓝色印记。"}';
     assert.ok((await app.writeRainNow(here)).ok);
@@ -126,5 +127,75 @@ await test('已有空投预留随模式暂停，切回后原纸条只扣一次',
     await reply();
     assert.equal(state().pool.cards.find(c => c.id === held.id).status, 'used');
     assert.equal(calls.length, count + 1);
+    const history = state().history.length;
+    const replay = await beginGeneration(env, 'swipe');
+    assert.equal(replay.find(m => m.content.includes(held.hook)).content, resumed.find(m => m.content.includes(held.hook)).content);
+    assert.equal(H.getChatVar(S.CHIME_VAR), '');
+    env.ctx.chat.at(-1).mes = '另一种回答'; env.ctx.chat.at(-1).swipe_id = 1;
+    await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'swipe');
+    await env.emitter.emit(TYPES.GENERATION_ENDED);
+    assert.equal(state().history.length, history);
+    assert.equal(state().pool.cards.filter(c => c.status === 'used').length, 1);
+    // A second manual draw stays reserved for the next turn. Repeating the old
+    // answer cannot consume it or silently replace the original candidates.
+    const next = await app.drawNow(); assert.ok(next.ok, next.reason);
+    await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'regenerate', {}, false);
+    env.ctx.chat.pop(); await env.emitter.emit(TYPES.MESSAGE_DELETED);
+    await globalThis.baobaodaiGenerationInterceptor(env.ctx.chat, 8000, () => {}, 'regenerate');
+    const regen = await emitPromptReady(env, 'regenerate');
+    assert.ok(regen.some(m => m.content.includes(held.hook)));
+    assert.ok(!regen.some(m => m.content.includes(next.cards[0].hook)));
+    env.ctx.chat.push(botMsg('重新回复')); await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'regenerate');
+    await env.emitter.emit(TYPES.GENERATION_ENDED);
+    assert.equal(state().pool.cards.filter(c => c.status === 'used').length, 1);
+    const fresh = await send('新的问题'); assert.ok(!fresh.some(m => m.content.includes(held.hook)));
+    assert.ok(fresh.some(m => m.content.includes(next.cards[0].hook))); await reply();
+    assert.equal(calls.length, count + 1);
+});
+await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到全组；旧版待投仍可读', async () => {
+    const here = H.chatKey();
+    await app.setRainMode(true, here);
+    const { rainCue, rainOptions, rollStyle } = await import('../rain.js');
+    assert.equal(rainOptions({}).count, 3);
+    assert.match(rainCue({ rainMode: true, rainPending: { id: 'old', text: '旧版纸条' } }).prompt, /旧版纸条/);
+    const originalRandom = Math.random;
+    try {
+        Math.random = () => 0;
+        const opts = { tags: ['狗血', '甜宠'], extraTags: '重逢、狗血' };
+        assert.equal(rollStyle(opts), '狗血');
+        Math.random = () => 0.5; assert.equal(rollStyle(opts), '甜宠');
+        Math.random = () => 0.99; assert.equal(rollStyle(opts), '重逢');
+    } finally { Math.random = originalRandom; }
+    const count = calls.length;
+    await app.saveRainOptions({ count: 5, every: 1 }, here);
+    await assert.rejects(app.saveRainOptions({ count: 6 }, here));
+    await assert.rejects(app.saveRainOptions({ count: 0 }, here));
+    const tags = state().rainOptions.tags;
+    for (const toggleTag of tags) await app.saveRainOptions({ toggleTag }, here);
+    assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(calls.length, count);
+    await app.saveRainOptions({ extraTags: '重逢' }, here);
+    plan.reply = '{"cards":["不足一组"]}';
+    assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(state().rainPending, null);
+    plan.reply = JSON.stringify({ cards: Array(5).fill('同一个变化') });
+    assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(state().rainPending, null);
+    const cards = ['信封里有半张车票', '来客认错了旧姓', '座位上放着两把雨伞', '故人的账单还没结', '寄件时间比约定早一天'];
+    plan.reply = JSON.stringify({ cards });
+    const prompt = await send('要见的人到了吗？');
+    const written = state().rainPending; assert.equal(written.tag, '重逢'); assert.deepEqual(written.cards, cards);
+    assert.equal(calls.length, count + 3);
+    assert.match(calls.at(-1).body.messages[1].content, /本次掷中的风格】\n重逢/);
+    const original = prompt.find(m => cards.every(c => m.content.includes(c))).content;
+    assert.match(original, /自由选用/); await reply();
+    const histories = state().rainHistory.length;
+    for (const type of ['swipe', 'regenerate']) {
+        const replay = await beginGeneration(env, type);
+        assert.ok(replay.some(m => m.content === original));
+        await env.emitter.emit(TYPES.GENERATION_STOPPED);
+    }
+    assert.equal(calls.length, count + 3); assert.equal(state().rainHistory.length, histories);
+    await app.saveRainOptions({ auto: false }, here);
+    const next = await send('下一轮'); assert.ok(!next.some(m => m.content === original)); await reply();
+    assert.ok(!(await beginGeneration(env, 'swipe')).some(m => m.content === original));
+    await env.emitter.emit(TYPES.GENERATION_STOPPED);
 });
 console.log(suites.length + ' 组剧情现写测试通过');

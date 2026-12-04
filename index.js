@@ -1,7 +1,7 @@
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, setDiagnostic, epoch, readState } from './state.js';
+import { CHIME_VAR, setDiagnostic, epoch, readState, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { rainCue, consumeRain } from './rain.js';
 
@@ -35,6 +35,7 @@ async function onBeforeGeneration(type, _params, dryRun) {
     // 预设编辑器点 token 预览也会走生成流程；不挡住就是每次预览白烧一次付费接口
     if (dryRun) return;
     if (SKIP_TYPES.indexOf(type) >= 0) return;
+    releaseReplayVariable();
     if (active && active.ended) {
         const previous = active;
         active = null;
@@ -65,8 +66,10 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
     const previousStream = H.streamStatus();
     current.previousStream = previousStream && previousStream.processor;
     current.preparing = (async () => {
-        try { await prepare(current.event); } catch (_) {}
+        try { current.replay = await prepare(current.event); } catch (_) {}
         if (active !== current || current.chatId !== H.chatKey()) return;
+        if (current.replay?.mode === 'pool') bindReplayVariable(current.event, current.replay);
+        current.anchor = H.anchorOf(H.messages());
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
         current.preparedRain = rainCue(readState());
@@ -97,16 +100,21 @@ function onRequestReady(data) {
     // 绑定首个匹配的主请求对象，后续辅助请求不能覆盖，后续监听器对messages
     // 的替换则仍反映在该对象上，结算时核验的就是实际发出的payload。
     current.request = data;
+    releaseReplayVariable(current.event);
     const cue = currentChatCue();
     const preparedRain = current.preparedRain;
-    const rain = preparedRain && !current.event.groupFollowup && !current.event.continuation
-        && rainCue(readState())?.id === preparedRain.id && preparedRain;
+    const state = readState();
+    let rain;
+    if (!current.event.groupFollowup && !current.event.continuation && state.rainMode) {
+        if (current.replay?.mode === 'rain' && state.turnDelivery?.key === current.replay.key) rain = current.replay;
+        else if (preparedRain && state.rainPending?.id === preparedRain.id) rain = preparedRain;
+    }
     if (cue || rain) {
         // Keep the provider's final user message or assistant prefill in place.
         const firstTurn = data.messages.findIndex(m => m.role !== 'system');
         const additions = [rain, cue].filter(Boolean).map(item => ({ role: 'system', content: item.prompt }));
         data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, ...additions);
-        current.rain = rain;
+        if (rain && rain !== current.replay) current.rain = rain;
         current.chatCue = cue;
         current.cueEpoch = epoch;
     }
@@ -151,12 +159,16 @@ async function completeGeneration(stopped) {
         : !hasReply ? (stopped || (ownStream && stream.aborted) ? 'stopped' : 'no-reply')
         : !verifiedInjection ? 'not-injected' : '';
     active = null;
+    releaseReplayVariable(current.event);
+    const delivery = { chatId: current.chatId, key: current.generationId, anchor: current.anchor,
+        floor: ownStream ? stream.messageId : current.replyIndex };
     if (hasReply && current.injectionText && !verifiedInjection) {
         setDiagnostic('本轮最终请求没有包含创意空投变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
-    await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason });
+    await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
+        receipt: ok && !current.replay ? { ...delivery, mode: 'pool', prompt: current.injectionText } : null });
     if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
-        await consumeRain(current.rain.id, current.chatId, current.cueEpoch);
+        await consumeRain(current.rain.id, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain', prompt: current.rain.prompt });
     }
     if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
         await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
@@ -170,14 +182,14 @@ function onGenerationStopped() { return completeGeneration(true); }
 async function onEdited(index) {
     if (active && !active.ended) return;
     if (!changedAt(Number(index))) return;
-    try { await invalidateGrounding(); } catch (_) {}
+    try { await invalidateGrounding(Number(index)); } catch (_) {}
 }
 
 async function onDeleted() {
     // 重生成会先删掉最后一楼再生成，生成中的删楼不能当成她手动删
     if (active && !active.ended) return;
     grounding.clear();
-    try { await invalidateGrounding(); } catch (_) {}
+    try { await invalidateGrounding(H.messages().length); } catch (_) {}
     remember(true);
 }
 
@@ -205,6 +217,7 @@ function register() {
     if (types.GROUP_WRAPPER_STARTED) source.on(types.GROUP_WRAPPER_STARTED, () => { groupTurn = { seen: 0 }; });
     if (types.GROUP_WRAPPER_FINISHED) source.on(types.GROUP_WRAPPER_FINISHED, () => { groupTurn = null; });
     source.on(types.CHAT_CHANGED, () => {
+        releaseReplayVariable();
         active = null; groupTurn = null; grounding.clear();
         if (H.chatKey()) { onChatChanged(); remember(true); } else onChatClosed();
     });
