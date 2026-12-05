@@ -371,7 +371,6 @@ function renderPower(c, state) {
         button.setAttribute('aria-checked', String(enabled));
         button.setAttribute('aria-busy', String(powerIntents.has(key)));
         button.disabled = powerIntents.has(key);
-        if (!master) button.querySelector('.dr-power-label').textContent = enabled ? '开启' : '关闭';
         const target = master ? panel : $('dr-page-' + key);
         target.dataset.powerState = enabled ? 'on' : 'off';
     }
@@ -415,8 +414,13 @@ function render(r) {
     const manualCards = s.floatStage !== 'done' && origin === 'manual' ? s.activeCards : [];
     $('dr-stage').textContent = manualCards.length && s.floatStage === 'faded' ? t('repair.fade') : '';
     cards($('dr-face'), manualCards);
+    $('dr-face').classList.toggle('dr-empty', !manualCards.length);
+    $('dr-retire-row').hidden = !manualCards.length;
     $('dr-close-card').disabled = !manualCards.length || !!r.busy || pending > 0;
-    $('dr-coord-text').textContent = s.chatCue?.text || s.coordText || t('ui.noCoord');
+    const direction = s.chatCue?.text || s.coordText;
+    $('dr-coord-text').textContent = direction || t('ui.noCoord');
+    $('dr-coord-text').classList.toggle('dr-empty', !direction);
+    $('dr-clear-row').hidden = !direction;
     renderPower(c, s);
     renderDrawCategories(c);
     fill($('dr-tone'), s.tone || '', changed);

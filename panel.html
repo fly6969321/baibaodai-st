@@ -16,7 +16,7 @@
   <div id="dr-panel-head">
     <div id="dr-head-l"><span class="dr-bird" aria-hidden="true"><i></i></span>
       <div id="dr-head-t"><span data-dr-i18n="plugin.name"></span> <small id="dr-head-v"></small></div>
-      <button type="button" class="dr-power" id="dr-master-toggle" data-power="family" role="switch" aria-checked="true" aria-label="叽叽家族总开关"><span class="dr-power-label">总开关</span><i aria-hidden="true"></i></button>
+      <button type="button" class="dr-power" id="dr-master-toggle" data-power="family" role="switch" aria-checked="true" aria-label="叽叽家族总开关"><i aria-hidden="true"></i></button>
     </div>
     <span class="dr-head-r">
       <button type="button" class="dr-iconbtn" id="dr-ball-toggle" aria-label="浮窗" aria-pressed="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-float"></use></svg></button>
@@ -33,16 +33,16 @@
   </div>
   <div id="dr-panel-body">
     <div class="dr-page on" id="dr-page-chime">
-      <section class="dr-pane" id="dr-delivery-pane"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.delivery"></h5><button type="button" class="dr-power" id="dr-delivery-toggle" data-power="chime" role="switch" aria-checked="true" aria-label="空投叽开关"><span class="dr-power-label">开启</span><i aria-hidden="true"></i></button></div>
-        <div class="dr-row mt dr-delivery-actions">
-          <button type="button" class="dr-btn" id="dr-draw"><span data-dr-i18n="ui.draw"></span></button>
+      <section class="dr-pane" id="dr-delivery-pane"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.delivery"></h5><button type="button" class="dr-power" id="dr-delivery-toggle" data-power="chime" role="switch" aria-checked="true" aria-label="空投叽开关"><i aria-hidden="true"></i></button></div>
+        <div class="dr-lead-actions">
+          <button type="button" class="dr-btn pri" id="dr-draw"><span data-dr-i18n="ui.draw"></span></button>
           <button type="button" class="dr-btn" id="dr-preview"><span data-dr-i18n="delivery.preview"></span></button>
         <button type="button" class="dr-btn" id="dr-cancel"><span data-dr-i18n="ui.cancel"></span></button></div>
         <div class="dr-msg" id="dr-msg1" aria-live="polite"></div>
         <h5 data-fold="ear"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-cards"></use></svg></span><span data-dr-i18n="repair.label.13"></span><span class="dr-tag" id="dr-stage"></span><span class="dr-caret">▾</span></h5>
         <div class="dr-fold" data-foldbody="ear">
           <div class="dr-face" id="dr-face"><span data-dr-i18n="repair.label.14"></span></div>
-          <div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-close-card"><span data-dr-i18n="ui.retire"></span></button></div><div id="dr-preview-box" hidden=""><h5><span data-dr-i18n="ui.previewResult"></span></h5><div id="dr-preview-cards" class="dr-face"></div></div>
+          <div class="dr-row mt" id="dr-retire-row" hidden><button type="button" class="dr-btn sm" id="dr-close-card"><span data-dr-i18n="ui.retire"></span></button></div><div id="dr-preview-box" hidden=""><h5><span data-dr-i18n="ui.previewResult"></span></h5><div id="dr-preview-cards" class="dr-face"></div></div>
         </div>
       </section>
 <nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="eyeapi">模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="chimeprompt">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="pace">投放节奏<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
@@ -92,11 +92,11 @@
       <h5 data-fold="channel"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-connection"></use></svg></span><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
     <div class="dr-page" id="dr-page-rain">
       <section class="dr-rain-cover">
-        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><span class="dr-power-label">开启</span><i aria-hidden="true"></i></button></div><p>每组掷一个标签，写 1–5 张纸条供主 RP 选用。重 roll 时重新掷骰、现写。</p>
+        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><i aria-hidden="true"></i></button></div><p>每组掷一个标签，写 1–5 张纸条供主 RP 选用。重 roll 时重新掷骰、现写。</p>
         <div id="dr-rain-roll" role="status" hidden></div>
         <div id="dr-rain-model"></div>
-        <div class="dr-rain-cover-foot"><button class="dr-btn" type="button" id="dr-rain-preview">试写（不投）</button>
-          <button class="dr-btn" type="button" id="dr-rain-write">掷骰并现写</button>
+        <div class="dr-lead-actions"><button class="dr-btn" type="button" id="dr-rain-preview">试写（不投）</button>
+          <button class="dr-btn pri" type="button" id="dr-rain-write">掷骰并现写</button>
           <button class="dr-btn sm" type="button" id="dr-rain-stop" hidden>停止现写</button></div>
       </section>
       <nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="rainapi">模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="rainprompt">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="rainhistory">投放记录<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
@@ -187,8 +187,8 @@
         <div class="dr-fold hide" data-foldbody="rainhistory" id="dr-rain-history"></div></section>
     </div>
     <div class="dr-page" id="dr-page-coord">
-      <section class="dr-pane" id="dr-coord-controls"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.coord"></h5><button type="button" class="dr-power" id="dr-coord-on" data-power="coord" role="switch" aria-checked="true" aria-label="弹幕叽开关"><span class="dr-power-label">开启</span><i aria-hidden="true"></i></button></div>
-        <div class="dr-row">
+      <section class="dr-pane" id="dr-coord-controls"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.coord"></h5><button type="button" class="dr-power" id="dr-coord-on" data-power="coord" role="switch" aria-checked="true" aria-label="弹幕叽开关"><i aria-hidden="true"></i></button></div>
+        <div class="dr-lead-actions">
           <button type="button" class="dr-btn pri" id="dr-chat-open">和弹幕叽聊聊</button>
           <button type="button" class="dr-btn" id="dr-coord-run"><span data-dr-i18n="repair.label.45"></span></button>
         </div>
@@ -196,7 +196,7 @@
         <h5 data-fold="coordout"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-book"></use></svg></span><span data-dr-i18n="repair.label.48"></span><span class="dr-caret">▾</span></h5>
         <div class="dr-fold" data-foldbody="coordout">
           <div class="dr-face" id="dr-coord-text"><span data-dr-i18n="repair.label.49"></span></div>
-          <div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-coord-clear"><span data-dr-i18n="repair.label.50"></span></button></div>
+          <div class="dr-row mt" id="dr-clear-row" hidden><button type="button" class="dr-btn sm" id="dr-coord-clear"><span data-dr-i18n="repair.label.50"></span></button></div>
         </div>
       </section><nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="coordapi">调度模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="preset">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="patrol">巡场设置<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
 <section class="dr-pane" id="dr-guidance-pane"><h5 data-dr-i18n="layout.requirements"></h5><label class="dr-field"><span><span data-dr-i18n="repair.label.43"></span></span>

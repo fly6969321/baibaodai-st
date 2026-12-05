@@ -49,12 +49,20 @@ async function succeed() {
     await flushUI();
 }
 
+T.group('开关只显示滑钮');
+const switches = [...document.querySelectorAll('.dr-power')];
+T.eq('全家和三个分页共四个开关', switches.length, 4);
+T.ok('开关只保留读屏名称和开合状态', switches.every(button => button.textContent.trim() === ''
+    && button.getAttribute('role') === 'switch' && button.getAttribute('aria-label')
+    && ['true', 'false'].includes(button.getAttribute('aria-checked'))));
+
 T.group('待投区仅展示手动抽取');
 await reset();
 await E.app.drawNow();
 await flushUI();
 T.eq('手动抽取标明来源', S.readState().pool.pending.origin, 'manual');
 T.ok('手动纸条显示在待投区', /纸条事件/.test(face()));
+T.eq('有手动纸条时显示撤下操作', document.getElementById('dr-retire-row').hidden, false);
 T.eq('手动纸条允许撤下', document.getElementById('dr-close-card').disabled, false);
 await beginGeneration(env, 'normal');
 await env.emitter.emit(TYPES.GENERATION_STOPPED);
@@ -65,6 +73,7 @@ await beginGeneration(env, 'normal');
 T.eq('手动失败重试复用同组', S.readState().pool.pending.ids, manualIds);
 await succeed();
 T.ok('手动投送成功后移出待投区', !/纸条事件/.test(face()));
+T.eq('待投区变空时收起撤下操作', document.getElementById('dr-retire-row').hidden, true);
 T.eq('成功后撤下按钮不可用', document.getElementById('dr-close-card').disabled, true);
 
 await reset();
