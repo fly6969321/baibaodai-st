@@ -107,10 +107,10 @@
   position: fixed;
   z-index: 99991;
   left: 70px;
-  top: calc(var(--tavo-inset-top-bar, 0px) + 95px);
+  top: calc(var(--tavo-inset-top-bar, 0px) + 100px);
   width: 460px;
   max-width: 96vw;
-  --dr-panel-height: calc(100vh - var(--tavo-inset-top-bar, 0px) - var(--tavo-inset-bottom-input, 0px) - 141px);
+  --dr-panel-height: calc(100vh - var(--tavo-inset-top-bar, 0px) - var(--tavo-inset-bottom-input, 0px) - 146px);
   height: var(--dr-panel-height);
   display: none;
   flex-direction: column;
@@ -424,7 +424,6 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-panel .dr-rain-cover h3 { margin: 0; font: 600 23px/1.4 Georgia, "Songti SC", "Noto Serif CJK SC", serif; letter-spacing: .08em; }
 #dr-panel .dr-rain-cover p { margin: 6px 0 10px; max-width: 29em; font-size: 13px; line-height: 1.6; }
 #dr-rain-model { color: #c4ded3; font-size: 12px; overflow-wrap: anywhere; }
-#dr-panel .dr-rain-sheet { padding: 14px; }
 #dr-panel #dr-rain-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
 #dr-rain-tags button { border: 1px solid var(--dr-field-line); border-radius: 20px; background: var(--dr-bg); color: var(--dr-fg2); padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; }
 #dr-rain-tags button[aria-pressed="true"] { color: #155048; background: #d9e9df; border-color: #70a396; font-weight: 600; }
@@ -525,9 +524,9 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-chat-dialog .dr-chat-head .dr-bird { font-size: 31px; }
 @media (max-width: 720px) {
   #dr-panel { width: calc(100vw - 16px); max-width: calc(100vw - 16px); left: 8px !important;
-    --dr-panel-top: calc(max(var(--tavo-inset-top-bar, 0px) + 52px, env(safe-area-inset-top)) + 5px);
+    --dr-panel-top: calc(max(var(--tavo-inset-top-bar, 0px) + 52px, env(safe-area-inset-top)) + 10px);
     top: var(--dr-panel-top) !important;
-    --dr-panel-height: min(calc(74dvh + 52px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 9px)); }
+    --dr-panel-height: min(calc(74dvh + 47px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 9px)); }
   #dr-panel-head { padding: 9px 12px; } #dr-tabs { margin: 7px 9px 0; }
   #dr-panel-body { padding: 8px 9px 12px; } #dr-panel .dr-tab { gap: 5px; }
   #dr-panel .dr-pane { padding: 11px; } #dr-head-t { font-size: 16px; }

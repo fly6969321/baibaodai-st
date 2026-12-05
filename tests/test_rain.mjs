@@ -332,6 +332,13 @@ await test('现写面板的保存按钮各自生效，标签支持表单添加�
         }
         assert.fail('面板没有出现预期状态');
     }
+    const optionsHeader = document.querySelector('[data-fold="rainoptions"]');
+    const options = el('dr-rain-options');
+    assert.equal(optionsHeader.getAttribute('aria-expanded'), 'false');
+    assert.ok(options.classList.contains('hide') && options.contains(el('dr-rain-tag-form')) && options.contains(el('dr-rain-options-save')));
+    optionsHeader.click();
+    assert.equal(optionsHeader.getAttribute('aria-expanded'), 'true');
+    assert.ok(!options.classList.contains('hide'));
     await until(() => !el('dr-rain-add').disabled);
     el('dr-rain-newtag').value = '留错号码';
     el('dr-rain-group').value = '悬念';
@@ -345,6 +352,9 @@ await test('现写面板的保存按钮各自生效，标签支持表单添加�
     el('dr-rain-floors').value = '7'; el('dr-rain-floors').dispatchEvent(new window.Event('input'));
     el('dr-rain-options-save').click(); await until(() => state().rainOptions.floors === 7);
     assert.equal(app.snapshot().cfg.relayRevision, revision);
+    optionsHeader.click();
+    optionsHeader.click();
+    assert.equal(el('dr-rain-floors').value, '7');
     el('dr-rain-reference').value = '参考票根上的号码。';
     el('dr-rain-reference').dispatchEvent(new window.Event('input'));
     el('dr-rain-prompt-save').click();

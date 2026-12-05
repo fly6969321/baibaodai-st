@@ -226,27 +226,30 @@
           <div class="dr-msg" id="dr-rain-prompt-msg" role="status"></div>
         </div>
       </section>
-      <section class="dr-pane dr-rain-sheet">
-        <label class="dr-field"><span>每次几个点子</span><select id="dr-rain-count">
-          <option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option><option value="5">5 条</option>
-        </select></label>
-        <div class="dr-rain-tag-head"><h5>本局标签池 <small id="dr-rain-tag-count"></small></h5>
-          <button type="button" class="dr-btn sm" id="dr-rain-manage" aria-pressed="false">管理标签</button></div>
-        <form id="dr-rain-tag-form">
-          <select id="dr-rain-group" aria-label="新标签分类"></select>
-          <input id="dr-rain-newtag" type="text" aria-label="新标签名称" placeholder="标签名，可用顿号批量添加">
-          <button type="submit" class="dr-btn sm" id="dr-rain-add">添加</button>
-        </form>
-        <div class="dr-msg" id="dr-rain-tag-msg" role="status"></div>
-        <div id="dr-rain-tags" role="group" aria-label="本局标签，可多选"></div>
-        <label class="dr-field"><span>补充口味（每次生效）</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
-        <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动出点子</label>
-          <span id="dr-rain-schedule"></span></div>
-        <div class="dr-g2">
-          <label class="dr-field"><span>间隔（玩家发言次数）</span><input id="dr-rain-every" type="number" min="1" max="50"></label>
-          <label class="dr-field"><span>最近正文（消息条数）</span><input id="dr-rain-floors" type="number" min="1" max="20"></label>
+      <section class="dr-pane">
+        <h5 data-fold="rainoptions" aria-controls="dr-rain-options"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" viewBox="0 0 24 24"><use href="#dr-glyph-sliders"></use></svg></span>点子设置<span class="dr-caret" aria-hidden="true">▸</span></h5>
+        <div class="dr-fold hide" id="dr-rain-options" data-foldbody="rainoptions">
+          <label class="dr-field"><span>每次几个点子</span><select id="dr-rain-count">
+            <option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option><option value="5">5 条</option>
+          </select></label>
+          <div class="dr-rain-tag-head"><h5>本局标签池 <small id="dr-rain-tag-count"></small></h5>
+            <button type="button" class="dr-btn sm" id="dr-rain-manage" aria-pressed="false">管理标签</button></div>
+          <form id="dr-rain-tag-form">
+            <select id="dr-rain-group" aria-label="新标签分类"></select>
+            <input id="dr-rain-newtag" type="text" aria-label="新标签名称" placeholder="标签名，可用顿号批量添加">
+            <button type="submit" class="dr-btn sm" id="dr-rain-add">添加</button>
+          </form>
+          <div class="dr-msg" id="dr-rain-tag-msg" role="status"></div>
+          <div id="dr-rain-tags" role="group" aria-label="本局标签，可多选"></div>
+          <label class="dr-field"><span>补充口味（每次生效）</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
+          <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动出点子</label>
+            <span id="dr-rain-schedule"></span></div>
+          <div class="dr-g2">
+            <label class="dr-field"><span>间隔（玩家发言次数）</span><input id="dr-rain-every" type="number" min="1" max="50"></label>
+            <label class="dr-field"><span>最近正文（消息条数）</span><input id="dr-rain-floors" type="number" min="1" max="20"></label>
+          </div>
+          <button class="dr-btn sm" type="button" id="dr-rain-options-save">保存本局设置</button>
         </div>
-        <button class="dr-btn sm" type="button" id="dr-rain-options-save">保存本局设置</button>
       </section>
       <section class="dr-pane"><h5 data-fold="rainhistory"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-book"></use></svg></span>最近投放记录<span class="dr-caret">▸</span></h5>
         <div class="dr-fold hide" data-foldbody="rainhistory" id="dr-rain-history"></div></section>
