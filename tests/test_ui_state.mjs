@@ -57,6 +57,19 @@ T.ok('开关只保留读屏名称和开合状态', switches.every(button => butt
     && button.getAttribute('role') === 'switch' && button.getAttribute('aria-label')
     && ['true', 'false'].includes(button.getAttribute('aria-checked'))));
 
+T.group('卡池的四行折叠');
+const sections = [...document.querySelectorAll('#dr-pool-pane .dr-ledger > details')];
+T.eq('四行依次显示库存、纸条、分类和设置', sections.map(section => section.querySelector('summary').textContent),
+    ['分类库存', '纸条列表', '空投分类', '建池设置']);
+T.ok('初次打开卡池时四行都收起', sections.every(section => !section.open));
+for (const section of sections) section.querySelector('summary').click();
+T.ok('四行可以同时展开', sections.every(section => section.open));
+sections[2].querySelector('summary').click();
+T.eq('收起分类只影响该行', sections.map(section => section.open), [true, true, false, true]);
+T.ok('付费确认与建池操作在设置行内', ['dr-pool-consent', 'dr-pool-build', 'dr-pool-refill', 'dr-pool-stop', 'dr-pool-reset']
+    .every(id => document.getElementById(id).closest('details') === sections[3]));
+for (const section of sections) section.open = false;
+
 T.group('待投区仅展示手动抽取');
 await reset();
 await E.app.drawNow();

@@ -15,7 +15,7 @@ const powerIntents = new Map();
 let previousMode = null;
 let resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
-let poolPage = 0, poolInventoryVisible = false, poolCategory = 'plot';
+let poolPage = 0, poolCategory = 'plot';
 let prefs = {}, theme = 'day', themeMode = 'auto', colorScheme, switchingMode = false, managingTags = false;
 
 function $(id) { return document.getElementById(id); }
@@ -47,7 +47,7 @@ function localize() {
             });
         });
     });
-    applyTheme(); renderPoolVisibility();
+    applyTheme();
     if (snap) render(snap);
 }
 
@@ -100,7 +100,7 @@ function clampAll() {
 }
 
 function openPanel() {
-    poolInventoryVisible = false; renderPoolVisibility();
+    $('dr-pool-list-section').open = false;
     panel.classList.add('show'); clampAll(); refresh();
 }
 
@@ -174,14 +174,6 @@ function renderDrawCategories(c) {
         e.checked = selected.indexOf(e.dataset.drawCategory) >= 0;
         e.disabled = pending > 0;
     });
-}
-
-function renderPoolVisibility() {
-    const visible = poolInventoryVisible;
-    $('dr-pool-toggle').setAttribute('title', t(visible ? 'pool.hideInventory' : 'pool.showInventory'));
-    $('dr-pool-toggle').setAttribute('aria-label', t('pool.inventory') + ' · ' + t(visible ? 'pool.hideInventory' : 'pool.showInventory'));
-    $('dr-pool-toggle').setAttribute('aria-expanded', String(visible));
-    $('dr-pool-inventory').classList.toggle('hide', !visible);
 }
 
 function renderPool(r) {
@@ -672,7 +664,6 @@ function bind() {
             act('dr-category-msg', api => api.saveCfg({ poolDrawCategories: selected }));
         });
     });
-    on($('dr-pool-toggle'), 'click', () => { poolInventoryVisible = !poolInventoryVisible; renderPoolVisibility(); });
     click('dr-pool-build', 'dr-pool-msg', a => startPool(a, false));
     click('dr-pool-refill', 'dr-pool-msg', a => startPool(a, true));
     click('dr-pool-stop', 'dr-pool-msg', a => { a.cancel('chime'); return { ok: true, reason: t('pool.stopped') }; });
