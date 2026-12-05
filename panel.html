@@ -157,12 +157,12 @@
       <h5 data-fold="channel"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-connection"></use></svg></span><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
     <div class="dr-page" id="dr-page-rain">
       <section class="dr-rain-cover">
-        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><i aria-hidden="true"></i></button></div><p>每组掷一个标签，写 1–5 张纸条供主 RP 选用。重 roll 时重新掷骰、现写。</p>
+        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><i aria-hidden="true"></i></button></div><p>掷个标签，让捣蛋叽顺着剧情想 1–5 个鬼点子，写成纸条给主 RP 挑。重 roll 会再掷一次，换一组新点子。</p>
         <div id="dr-rain-roll" role="status" hidden></div>
         <div id="dr-rain-model"></div>
         <div class="dr-lead-actions"><button class="dr-btn" type="button" id="dr-rain-preview">试写（不投）</button>
-          <button class="dr-btn pri" type="button" id="dr-rain-write">掷骰并现写</button>
-          <button class="dr-btn sm" type="button" id="dr-rain-stop" hidden>停止现写</button></div>
+          <button class="dr-btn pri" type="button" id="dr-rain-write">掷骰出鬼点子</button>
+          <button class="dr-btn sm" type="button" id="dr-rain-stop" hidden>停止出点子</button></div>
       </section>
 
 <div id="dr-rain-msg" class="dr-msg" role="status"></div>
@@ -175,7 +175,7 @@
       </section>
       <div id="dr-rain-error" class="dr-msg err" role="status" hidden></div>
       <section class="dr-pane" id="dr-rain-api-pane">
-        <h5 data-fold="rainapi"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-connection"></use></svg></span><span>现写模型配置</span><span class="dr-caret">▸</span></h5>
+        <h5 data-fold="rainapi"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-connection"></use></svg></span><span>API配置</span><span class="dr-caret">▸</span></h5>
         <div class="dr-fold hide" data-foldbody="rainapi">
           <label class="dr-sw"><input type="checkbox" id="dr-rain-reuse" data-config="rainUseEye">沿用空投的中转与模型</label>
           <p class="dr-note" id="dr-rain-inherited"></p>
@@ -198,7 +198,7 @@
                 <select id="dr-rain-models-select"></select>
                 <button type="button" class="dr-btn dr-api-icon" id="dr-rain-model-edit" data-dr-i18n-aria-label="proxy.manual" data-dr-i18n-title="proxy.manual">✎</button>
               </div>
-              <input type="text" id="dr-rainmodel" aria-label="手动填写现写模型 ID" data-config="rainModel" placeholder="模型 ID" hidden>
+              <input type="text" id="dr-rainmodel" aria-label="手动填写写手模型 ID" data-config="rainModel" placeholder="模型 ID" hidden>
             </div>
             <div id="dr-rain-models-box" hidden>
               <label class="dr-field"><span data-dr-i18n="proxy.filter"></span>
@@ -208,17 +208,17 @@
           </div>
           <div class="dr-row">
             <button type="button" class="dr-btn sm" id="dr-rain-models-fetch" data-dr-i18n="proxy.fetch"></button>
-            <button type="button" class="dr-btn pri sm" id="dr-rain-save">保存现写模型</button>
+            <button type="button" class="dr-btn pri sm" id="dr-rain-save">保存配置</button>
             <button type="button" class="dr-btn sm" id="dr-rain-relay-discard" data-dr-i18n="relay.discard"></button>
           </div>
           <div class="dr-msg" id="dr-rain-api-msg" role="status"></div>
         </div>
       </section>
       <section class="dr-pane">
-        <h5 data-fold="rainprompt"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-write"></use></svg></span>现写提示词与格式<span class="dr-caret">▸</span></h5>
+        <h5 data-fold="rainprompt"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-write"></use></svg></span>提示词<span class="dr-caret">▸</span></h5>
         <div class="dr-fold hide" data-foldbody="rainprompt">
           <p class="dr-note">写作提示词和参考在各聊天共用。只想调整本局，可以在标签池下填写「补充口味」。</p>
-          <label class="dr-field"><span>写作提示词</span><textarea id="dr-rain-prompt" data-config="rainPrompt" rows="7"></textarea></label>
+          <label class="dr-field"><span>提示词</span><textarea id="dr-rain-prompt" data-config="rainPrompt" rows="7"></textarea></label>
           <label class="dr-field"><span>写法参考（选填）</span><textarea id="dr-rain-reference" data-config="rainReference" rows="3" placeholder="可以贴一张喜欢的纸条，或写出人物、节奏和措辞要求。"></textarea></label>
           <details class="dr-rain-format"><summary id="dr-rain-format-label">查看返回格式</summary><pre id="dr-rain-format"></pre></details>
           <div class="dr-row"><button type="button" class="dr-btn pri sm" id="dr-rain-prompt-save">保存提示词与参考</button>
@@ -227,7 +227,7 @@
         </div>
       </section>
       <section class="dr-pane dr-rain-sheet">
-        <label class="dr-field"><span>每次现写条数</span><select id="dr-rain-count">
+        <label class="dr-field"><span>每次几个点子</span><select id="dr-rain-count">
           <option value="1">1 条</option><option value="2">2 条</option><option value="3">3 条</option><option value="4">4 条</option><option value="5">5 条</option>
         </select></label>
         <div class="dr-rain-tag-head"><h5>本局标签池 <small id="dr-rain-tag-count"></small></h5>
@@ -240,7 +240,7 @@
         <div class="dr-msg" id="dr-rain-tag-msg" role="status"></div>
         <div id="dr-rain-tags" role="group" aria-label="本局标签，可多选"></div>
         <label class="dr-field"><span>补充口味（每次生效）</span><input type="text" id="dr-rain-custom" maxlength="180" placeholder="例如，有点尴尬的重逢"></label>
-        <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动现写</label>
+        <div class="dr-rain-rule"><label class="dr-sw"><input type="checkbox" id="dr-rain-auto">自动出点子</label>
           <span id="dr-rain-schedule"></span></div>
         <div class="dr-g2">
           <label class="dr-field"><span>间隔（玩家发言次数）</span><input id="dr-rain-every" type="number" min="1" max="50"></label>

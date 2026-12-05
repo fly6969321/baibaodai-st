@@ -177,7 +177,7 @@ async function generateRainBatch(s, ms, job, previous) {
     const key = text => text.replace(/\s+/g, '');
     const seen = new Set((s.rainHistory || []).flatMap(rainTexts).map(key));
     for (const text of cards) {
-        if (!text || seen.has(key(text))) throw Error('现写结果为空或有重复纸条，可重试');
+        if (!text || seen.has(key(text))) throw Error('纸条有空白或重复，可以再掷一次');
         seen.add(key(text));
     }
     // A swipe can leave the discarded answer (and its summary) in chat until
@@ -185,7 +185,7 @@ async function generateRainBatch(s, ms, job, previous) {
     const live = H.messages();
     const source = previous ? live.slice(0, previous.floor) : live;
     if (H.anchorOf(live) !== anchor || JSON.stringify(rainStory(source, o.floors)) !== JSON.stringify(story)) {
-        throw Error('当前剧情已变化，请重新现写');
+        throw Error('剧情有变化，请再掷一次想些新点子');
     }
     return { id: 'rain-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), cards, tag };
 }
@@ -194,7 +194,7 @@ export async function writeRain(s, ms, job) {
     const batch = await generateRainBatch(s, ms, job);
     if (job.kind === 'rain-preview') return { ok: true, batch, reason: '试写完成，仅供预览' };
     await change(next => {
-        if (!next.rainMode || next.rainPending || H.anchorOf(H.messages()) !== H.anchorOf(ms)) throw Error('当前剧情已变化，请重新现写');
+        if (!next.rainMode || next.rainPending || H.anchorOf(H.messages()) !== H.anchorOf(ms)) throw Error('剧情有变化，请再掷一次想些新点子');
         next.rainPending = batch;
         next.rainAt = turns(ms); next.rainAnchor = H.anchorOf(ms); next.rainError = '';
     }, job);

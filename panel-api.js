@@ -137,7 +137,7 @@ export function createRelayUI(S) {
             const existing = snap.cfg.relayProfiles.find(profile => profile.id === draft.id);
             // Binding a writer model on an existing connection is local to this module.
             if (kind === 'rain' && existing && existing.name === draft.name && existing.url === draft.url && existing.key === draft.key) {
-                if (!draft.model) throw Error('请选择或填写现写模型');
+                if (!draft.model) throw Error('请选择或填写写手模型');
                 result = await api.selectRelay(kind, existing.id, draft.model, editor.revision);
             } else result = await api.saveRelay(kind, draft);
         }

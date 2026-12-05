@@ -107,10 +107,10 @@
   position: fixed;
   z-index: 99991;
   left: 70px;
-  top: calc(var(--tavo-inset-top-bar, 0px) + 90px);
+  top: calc(var(--tavo-inset-top-bar, 0px) + 95px);
   width: 460px;
   max-width: 96vw;
-  --dr-panel-height: calc(100vh - var(--tavo-inset-top-bar, 0px) - var(--tavo-inset-bottom-input, 0px) - 131px);
+  --dr-panel-height: calc(100vh - var(--tavo-inset-top-bar, 0px) - var(--tavo-inset-bottom-input, 0px) - 141px);
   height: var(--dr-panel-height);
   display: none;
   flex-direction: column;
@@ -525,9 +525,9 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-chat-dialog .dr-chat-head .dr-bird { font-size: 31px; }
 @media (max-width: 720px) {
   #dr-panel { width: calc(100vw - 16px); max-width: calc(100vw - 16px); left: 8px !important;
-    --dr-panel-top: max(calc(var(--tavo-inset-top-bar, 0px) + 52px), env(safe-area-inset-top));
+    --dr-panel-top: calc(max(var(--tavo-inset-top-bar, 0px) + 52px, env(safe-area-inset-top)) + 5px);
     top: var(--dr-panel-top) !important;
-    --dr-panel-height: min(calc(74dvh + 62px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 4px)); }
+    --dr-panel-height: min(calc(74dvh + 52px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 9px)); }
   #dr-panel-head { padding: 9px 12px; } #dr-tabs { margin: 7px 9px 0; }
   #dr-panel-body { padding: 8px 9px 12px; } #dr-panel .dr-tab { gap: 5px; }
   #dr-panel .dr-pane { padding: 11px; } #dr-head-t { font-size: 16px; }

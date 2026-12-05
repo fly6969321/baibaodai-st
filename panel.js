@@ -314,7 +314,7 @@ function renderRainHistory(history) {
         body.textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
         item.append(title, body); host.appendChild(item);
     }
-    if (!history.length) host.textContent = '本局还没有已投送的现写纸条。';
+    if (!history.length) host.textContent = '这局还没投过鬼点子。';
 }
 
 function renderRain(r, changed) {
@@ -329,14 +329,14 @@ function renderRain(r, changed) {
         for (const id of ['dr-rain-msg', 'dr-rain-tag-msg', 'dr-rain-api-msg', 'dr-rain-prompt-msg']) msg(id, '');
     }
     const writer = apiConfig('rain', r.cfg);
-    $('dr-rain-model').textContent = (r.cfg.tavernBindings?.rain ? '酒馆 · ' : r.cfg.rainUseEye ? '沿用空投 · ' : '现写模型 · ') + (configured(writer) ? writer.model : '待配置');
+    $('dr-rain-model').textContent = (r.cfg.tavernBindings?.rain ? '酒馆 · ' : r.cfg.rainUseEye ? '沿用空投 · ' : '写手模型 · ') + (configured(writer) ? writer.model : '待配置');
     const canWrite = isOn('rain', r.cfg) && s.rainMode && o.tags.length > 0 && !blocked;
     $('dr-rain-preview').disabled = !canWrite;
     $('dr-rain-stop').hidden = !r.rainManualBusy;
     $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
     $('dr-rain-format').textContent = JSON.stringify({ cards: formatExamples.slice(0, o.count) }, null, 2);
     renderRainHistory(s.rainHistory || []);
-    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言写 ' + o.count + ' 条' : '仅手动现写';
+    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言出 ' + o.count + ' 个点子' : '手动掷骰出点子';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
     renderRainTags(o, blocked);
@@ -351,7 +351,7 @@ function renderRain(r, changed) {
     const lines = rainTexts(last);
     const roll = $('dr-rain-roll');
     roll.hidden = o.tags.length > 0 && !(r.rainRoll || last?.tag);
-    roll.textContent = r.rainRoll ? '掷中「' + r.rainRoll.tag + '」 · 正在写 ' + r.rainRoll.count + ' 条'
+    roll.textContent = r.rainRoll ? '掷中「' + r.rainRoll.tag + '」 · 正在琢磨 ' + r.rainRoll.count + ' 个点子'
         : !o.tags.length ? '请在本局标签池启用至少一个标签' : last?.tag ? '上次掷中「' + last.tag + '」' : '';
     const rolled = last?.tag ? '掷中「' + last.tag + '」 · ' : '';
     $('dr-rain-caption').textContent = rolled + (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条 · 点击查看';
@@ -620,7 +620,7 @@ function bind() {
     for (const action of ['write', 'preview']) {
         click('dr-rain-' + action, 'dr-rain-msg', async api => {
             const id = currentChat, preview = action === 'preview';
-            if (!snap.cfg.tavernBindings?.rain && relayUI.hasDraft('rain')) throw Error('请先保存现写模型，或在「现写模型配置」里放弃草稿。');
+            if (!snap.cfg.tavernBindings?.rain && relayUI.hasDraft('rain')) throw Error('请先到「API配置」保存或放弃草稿。');
             if (dirty.has('rainPrompt') || dirty.has('rainReference')) throw Error('请先点「保存提示词与参考」，再按新写法试写或投放。');
             if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(api, id);
             if (preview) $('dr-rain-preview-box').hidden = true;

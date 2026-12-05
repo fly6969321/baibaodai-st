@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.8.4';
+export const VERSION = '0.8.5';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
