@@ -27,6 +27,7 @@ const flushUI = async () => {
     await new Promise(resolve => setImmediate(resolve));
 };
 const face = () => document.getElementById('dr-face').textContent;
+const stockRow = group => Array.from(document.querySelectorAll('[data-stock-group="' + group + '"] td'), cell => cell.textContent);
 
 async function reset() {
     env.ctx.chat = [botMsg('开场正文'), userMsg('本轮用户问题'), botMsg('上一轮答复')];
@@ -60,6 +61,7 @@ T.group('待投区仅展示手动抽取');
 await reset();
 await E.app.drawNow();
 await flushUI();
+T.eq('分类库存区分可抽和待投', stockRow('plot'), ['4 / 4', '2', '2', '0']);
 T.eq('手动抽取标明来源', S.readState().pool.pending.origin, 'manual');
 T.ok('手动纸条显示在待投区', /纸条事件/.test(face()));
 T.eq('有手动纸条时显示撤下操作', document.getElementById('dr-retire-row').hidden, false);
@@ -99,6 +101,7 @@ await beginGeneration(env, 'normal');
 T.eq('自动重试没有再次抽取', S.readState().pool.pending.ids, automaticIds);
 await succeed();
 T.eq('实际投送后卡池计数增加', S.readState().pool.cards.filter(c => c.status === 'used').length, 2);
+T.eq('投送后分类库存同步', stockRow('plot'), ['4 / 4', '2', '0', '2']);
 T.ok('卡池状态栏同步显示已投2', /已投2/.test(document.getElementById('dr-pool-summary').textContent));
 T.ok('投送记录说明不代表剧情发生', /已投送（不代表剧情已发生）/.test(document.getElementById('dr-hist').textContent));
 
@@ -106,6 +109,7 @@ T.group('旧池记录与诊断');
 await E.app.resetPool(true);
 await flushUI();
 T.ok('清池后的记录标明旧卡池', /旧卡池记录/.test(document.getElementById('dr-hist').textContent));
+T.eq('清池后状态恢复为空池', document.getElementById('dr-pool-state').dataset.state, 'empty');
 T.ok('清池后显示当前卡池已投0', /当前卡池[\s\S]*已投0/.test(document.getElementById('dr-pool-summary').textContent));
 const check = await E.app.selfCheck();
 T.eq('诊断自检正常返回', check.ok, true);

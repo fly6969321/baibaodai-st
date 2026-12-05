@@ -182,25 +182,29 @@ function renderPoolVisibility() {
     $('dr-pool-toggle').setAttribute('aria-label', t('pool.inventory') + ' · ' + t(visible ? 'pool.hideInventory' : 'pool.showInventory'));
     $('dr-pool-toggle').setAttribute('aria-expanded', String(visible));
     $('dr-pool-inventory').classList.toggle('hide', !visible);
-    $('dr-pool-visibility-note').textContent = '';
 }
 
 function renderPool(r) {
     const p = r.state.pool || { cards: [], targets: {}, status: 'empty' }, all = p.cards || [];
     const names = { plot: t('pool.plot'), emotion: t('pool.emotion'), nsfw: 'NSFW' };
-    const summary = ['plot', 'emotion', 'nsfw'].map(k => {
-        const a = all.filter(c => c.category === k);
-        return names[k] + ': ' + a.length + '/' + ((p.targets || {})[k] || 0)
-            + ' · ' + t('pool.countAvailable') + a.filter(c => c.status === 'available').length
-            + ' · ' + t('pool.countReserved') + a.filter(c => c.status === 'reserved').length
-            + ' · ' + t('pool.countUsed') + a.filter(c => c.status === 'used').length;
-    }).join('\n');
-    const state = p.status === 'building' && !r.busy ? 'paused' : p.status;
+    const statuses = ['available', 'reserved', 'used'];
+    for (const row of $('dr-stock-types').tBodies[0].rows) {
+        const group = row.dataset.stockGroup;
+        const groupCards = all.filter(card => card.category === group);
+        const values = [groupCards.length + ' / ' + (p.targets?.[group] || 0),
+            ...statuses.map(status => groupCards.filter(card => card.status === status).length)];
+        values.forEach((value, i) => { row.cells[i + 1].textContent = value; });
+    }
     for (const el of $('dr-pool-summary').querySelectorAll('[data-stock]')) {
         el.textContent = all.filter(card => card.status === el.dataset.stock).length;
     }
-    $('dr-stock-note').textContent = [state !== 'ready' && t('pool.status.' + (state || 'empty')), p.pending && t('pool.pendingHint'), p.error].filter(Boolean).join(' · ');
-    $('dr-stock-types').textContent = summary;
+    const state = p.status === 'building' && !r.busy ? 'paused' : p.status || 'empty';
+    const stateText = t('pool.status.' + state);
+    const shortStatus = { building: '建池中', error: '建池失败', partial: '部分完成', paused: '已暂停', stale: '待核对' };
+    const badge = $('dr-pool-state');
+    badge.dataset.state = state;
+    badge.textContent = shortStatus[state] || stateText;
+    $('dr-stock-note').textContent = [shortStatus[state] && stateText, p.pending && t('pool.pendingHint'), p.error].filter(Boolean).join(' · ');
     ['dr-pool-build', 'dr-pool-refill'].forEach(id => { $(id).disabled = !isOn('chime', r.cfg) || !!r.busy || pending > 0; });
     ['dr-pool-save', 'dr-pool-reset'].forEach(id => { $(id).disabled = !!r.busy || pending > 0; });
     const canRealign = p.status === 'stale' && p.sourceMismatch && p.sourceMismatch.openingOnly === true;
@@ -659,13 +663,6 @@ function bind() {
     on(window, 'baobaodai:updated', refresh);
     on(window, 'resize', clampAll);
     for (const button of panel.querySelectorAll('[data-power]')) on(button, 'click', () => togglePower(button));
-    for (const button of panel.querySelectorAll('[data-jump]')) on(button, 'click', () => {
-        const head = panel.querySelector('[data-fold="' + button.dataset.jump + '"]');
-        if (head.getAttribute('aria-expanded') !== 'true') head.click();
-        head.focus({ preventScroll: true });
-        const body = $('dr-panel-body');
-        body.scrollTop += head.getBoundingClientRect().top - body.getBoundingClientRect().top - 10;
-    });
     panel.querySelectorAll('[data-draw-category]').forEach(e => {
         on(e, 'change', () => {
             const category = e.dataset.drawCategory, checked = e.checked;

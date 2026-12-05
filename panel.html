@@ -45,31 +45,97 @@
           <div class="dr-row mt" id="dr-retire-row" hidden><button type="button" class="dr-btn sm" id="dr-close-card"><span data-dr-i18n="ui.retire"></span></button></div><div id="dr-preview-box" hidden=""><h5><span data-dr-i18n="ui.previewResult"></span></h5><div id="dr-preview-cards" class="dr-face"></div></div>
         </div>
       </section>
-<nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="eyeapi">模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="chimeprompt">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="pace">投放节奏<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
+
 <section class="dr-pane" id="dr-pool-pane">
-  <h5 data-fold="pool"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-cards"></use></svg></span><span data-dr-i18n="pool.title"></span><span class="dr-caret">▾</span></h5>
+  <h5 data-fold="pool">
+    <span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" viewBox="0 0 24 24"><use href="#dr-glyph-cards"></use></svg></span>
+    <span data-dr-i18n="pool.title"></span>
+    <span id="dr-pool-state" role="status"></span>
+    <span class="dr-caret" aria-hidden="true">▾</span>
+  </h5>
   <div class="dr-fold" data-foldbody="pool">
-    <div id="dr-pool-summary" aria-label="当前卡池" aria-live="polite"><span class="dr-sr">当前卡池</span><div class="dr-stock">
-      <div>可抽<strong data-stock="available">0</strong></div><div>待投<strong data-stock="reserved">0</strong></div><div>已投<strong data-stock="used">0</strong></div>
-    </div><div id="dr-stock-note" class="dr-note"></div></div>
-    <details class="dr-stock-types"><summary>分类库存</summary><div id="dr-stock-types"></div></details>
-    <div class="dr-row mt" id="dr-pool-realign-row" hidden=""><button type="button" class="dr-btn pri" id="dr-pool-realign" data-dr-i18n="pool.realign" disabled=""></button></div>
-    <div id="dr-pool-list-section"><div class="dr-row mt"><button type="button" class="dr-inventory-heading" id="dr-pool-toggle" aria-controls="dr-pool-inventory" aria-expanded="true"><span data-dr-i18n="pool.inventory"></span><svg class="dr-inventory-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></button></div><div class="dr-note" id="dr-pool-visibility-note" aria-live="polite"></div><div class="dr-fold" id="dr-pool-inventory" data-foldbody="poolinventory"><div class="dr-category-tabs" id="dr-pool-categories" role="group" data-dr-i18n-aria-label="pool.category"><button class="dr-category" type="button" data-pool-category="plot" aria-pressed="true"><span data-dr-i18n="pool.plot"></span><span class="dr-category-count">0</span></button><button class="dr-category" type="button" data-pool-category="emotion" aria-pressed="false"><span data-dr-i18n="pool.emotion"></span><span class="dr-category-count">0</span></button><button class="dr-category" type="button" data-pool-category="nsfw" aria-pressed="false"><span>NSFW</span><span class="dr-category-count">0</span></button><button class="dr-category" type="button" data-pool-category="all" aria-pressed="false"><span data-dr-i18n="pool.allCategories"></span><span class="dr-category-count">0</span></button></div>
-      <label class="dr-field"><span data-dr-i18n="pool.show"></span><select id="dr-pool-view"><option value="available" data-dr-i18n="pool.available"></option><option value="reserved" data-dr-i18n="pool.reserved"></option><option value="used" data-dr-i18n="pool.used"></option><option value="discarded" data-dr-i18n="pool.discarded"></option></select></label>
-      <div id="dr-pool-cards"></div><div class="dr-row"><button type="button" class="dr-btn sm" id="dr-pool-prev" data-dr-i18n="pool.prev"></button><span id="dr-pool-page"></span><button type="button" class="dr-btn sm" id="dr-pool-next" data-dr-i18n="pool.next"></button></div>
-    </div></div><div id="dr-draw-categories"><h5 id="dr-draw-categories-label" data-dr-i18n="pool.drawCategory"></h5><div class="dr-category-options" role="group" aria-labelledby="dr-draw-categories-label"><label class="dr-sw dr-category-all"><input type="checkbox" data-draw-category="auto" id="dr-draw-auto"><span data-dr-i18n="pool.auto"></span></label><label class="dr-sw"><input type="checkbox" data-draw-category="plot" id="dr-draw-plot"><span data-dr-i18n="pool.plot"></span></label><label class="dr-sw"><input type="checkbox" data-draw-category="emotion" id="dr-draw-emotion"><span data-dr-i18n="pool.emotion"></span></label><label class="dr-sw"><input type="checkbox" data-draw-category="nsfw" id="dr-draw-nsfw"><span>NSFW</span></label></div><div class="dr-msg" id="dr-category-msg" aria-live="polite"></div></div>
-    <h5 data-fold="poolsettings"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-sliders"></use></svg></span><span data-dr-i18n="pool.settings"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="poolsettings">
-      <div class="dr-g3">
-        <label class="dr-field"><span><input type="checkbox" id="dr-pool-plot-on" data-config="poolPlotOn"> <span data-dr-i18n="pool.plot"></span></span></label>
-        <label class="dr-field"><span><input type="checkbox" id="dr-pool-emotion-on" data-config="poolEmotionOn"> <span data-dr-i18n="pool.emotion"></span></span></label>
-        <label class="dr-field"><span><input type="checkbox" id="dr-pool-nsfw-on" data-config="poolNsfwOn"> NSFW</span></label>
+    <div class="dr-ledger">
+      <div id="dr-pool-summary" aria-live="polite"><span class="dr-sr">当前卡池</span>
+        <dl class="dr-stock">
+          <div><dt>可抽</dt><dd><strong data-stock="available">0</strong></dd></div>
+          <div><dt>待投</dt><dd><strong data-stock="reserved">0</strong></dd></div>
+          <div><dt>已投</dt><dd><strong data-stock="used">0</strong></dd></div>
+        </dl>
       </div>
-      <div class="dr-g2"><label class="dr-field"><span data-dr-i18n="pool.total"></span><input type="number" id="dr-pool-total" data-config="poolTotalCount" min="1" max="600" value="200"></label><label class="dr-field"><span data-dr-i18n="pool.timeout"></span><input type="number" id="dr-pool-timeout" data-config="poolTimeout" min="10" max="600" value="300"></label></div>
-      <label class="dr-sw"><input type="checkbox" id="dr-pool-auto" data-config="poolAutoInit"><span data-dr-i18n="pool.autoInit"></span></label>
-      <div class="dr-row mt dr-pool-actions" style="grid-template-columns: 1fr;"><button type="button" class="dr-btn" id="dr-pool-save" data-dr-i18n="pool.save"></button></div>
-    </div><label class="dr-sw"><input type="checkbox" id="dr-pool-consent"><span data-dr-i18n="pool.consent"></span></label>
-    <div class="dr-row mt dr-build-actions"><button type="button" class="dr-btn pri" id="dr-pool-build" data-dr-i18n="pool.build"></button><button type="button" class="dr-btn" id="dr-pool-refill" data-dr-i18n="pool.refill"></button><button type="button" class="dr-btn" id="dr-pool-stop" data-dr-i18n="pool.stop"></button><button type="button" class="dr-btn danger" id="dr-pool-reset" data-dr-i18n="pool.reset"></button></div>
-    <div class="dr-msg" id="dr-pool-msg" aria-live="polite"></div>
+      <details class="dr-stock-types">
+        <summary class="dr-pool-disclosure">分类库存</summary>
+        <table id="dr-stock-types" aria-label="分类库存">
+          <thead><tr><th scope="col">分类</th><th scope="col">已建 / 目标</th><th scope="col">可抽</th><th scope="col">待投</th><th scope="col">已投</th></tr></thead>
+          <tbody>
+            <tr data-stock-group="plot"><th scope="row" data-dr-i18n="pool.plot"></th><td></td><td></td><td></td><td></td></tr>
+            <tr data-stock-group="emotion"><th scope="row" data-dr-i18n="pool.emotion"></th><td></td><td></td><td></td><td></td></tr>
+            <tr data-stock-group="nsfw"><th scope="row">NSFW</th><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+      </details>
+      <div id="dr-pool-list-section">
+        <button type="button" class="dr-pool-disclosure" id="dr-pool-toggle" aria-controls="dr-pool-inventory" aria-expanded="false">
+          <span data-dr-i18n="pool.inventory"></span>
+        </button>
+        <div class="dr-fold hide" id="dr-pool-inventory" data-foldbody="poolinventory">
+          <label class="dr-field dr-inventory-filter"><span data-dr-i18n="pool.show"></span><select id="dr-pool-view">
+            <option value="available" data-dr-i18n="pool.available"></option><option value="reserved" data-dr-i18n="pool.reserved"></option>
+            <option value="used" data-dr-i18n="pool.used"></option><option value="discarded" data-dr-i18n="pool.discarded"></option>
+          </select></label>
+          <div class="dr-category-tabs" id="dr-pool-categories" role="group" data-dr-i18n-aria-label="pool.category">
+            <button class="dr-category" type="button" data-pool-category="plot" aria-pressed="true"><span data-dr-i18n="pool.plot"></span><span class="dr-category-count">0</span></button>
+            <button class="dr-category" type="button" data-pool-category="emotion" aria-pressed="false"><span data-dr-i18n="pool.emotion"></span><span class="dr-category-count">0</span></button>
+            <button class="dr-category" type="button" data-pool-category="nsfw" aria-pressed="false"><span>NSFW</span><span class="dr-category-count">0</span></button>
+            <button class="dr-category" type="button" data-pool-category="all" aria-pressed="false"><span data-dr-i18n="pool.allCategories"></span><span class="dr-category-count">0</span></button>
+          </div>
+          <div id="dr-pool-cards"></div>
+          <div class="dr-pool-pager">
+            <button type="button" class="dr-btn sm" id="dr-pool-prev" data-dr-i18n="pool.prev"></button>
+            <span id="dr-pool-page"></span>
+            <button type="button" class="dr-btn sm" id="dr-pool-next" data-dr-i18n="pool.next"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="dr-stock-note" class="dr-note" role="status"></div>
+    <div class="dr-row mt" id="dr-pool-realign-row" hidden><button type="button" class="dr-btn pri" id="dr-pool-realign" data-dr-i18n="pool.realign" disabled></button></div>
+    <div id="dr-draw-categories">
+      <h5 id="dr-draw-categories-label" data-dr-i18n="pool.drawCategory"></h5>
+      <div class="dr-category-options" role="group" aria-labelledby="dr-draw-categories-label">
+        <label><input type="checkbox" data-draw-category="auto" id="dr-draw-auto"><span data-dr-i18n="pool.auto"></span></label>
+        <label><input type="checkbox" data-draw-category="plot" id="dr-draw-plot"><span data-dr-i18n="pool.plot"></span></label>
+        <label><input type="checkbox" data-draw-category="emotion" id="dr-draw-emotion"><span data-dr-i18n="pool.emotion"></span></label>
+        <label><input type="checkbox" data-draw-category="nsfw" id="dr-draw-nsfw"><span>NSFW</span></label>
+      </div>
+      <div class="dr-msg" id="dr-category-msg" aria-live="polite"></div>
+    </div>
+    <div class="dr-pool-tools">
+      <h5 data-fold="poolsettings">
+        <span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" viewBox="0 0 24 24"><use href="#dr-glyph-sliders"></use></svg></span>
+        <span data-dr-i18n="pool.settings"></span><span class="dr-caret" aria-hidden="true">▸</span>
+      </h5>
+      <div class="dr-fold hide" data-foldbody="poolsettings">
+        <div class="dr-g3">
+          <label class="dr-sw"><input type="checkbox" id="dr-pool-plot-on" data-config="poolPlotOn"><span data-dr-i18n="pool.plot"></span></label>
+          <label class="dr-sw"><input type="checkbox" id="dr-pool-emotion-on" data-config="poolEmotionOn"><span data-dr-i18n="pool.emotion"></span></label>
+          <label class="dr-sw"><input type="checkbox" id="dr-pool-nsfw-on" data-config="poolNsfwOn"><span>NSFW</span></label>
+        </div>
+        <div class="dr-g2">
+          <label class="dr-field"><span data-dr-i18n="pool.total"></span><input type="number" id="dr-pool-total" data-config="poolTotalCount" min="1" max="600" value="200"></label>
+          <label class="dr-field"><span data-dr-i18n="pool.timeout"></span><input type="number" id="dr-pool-timeout" data-config="poolTimeout" min="10" max="600" value="300"></label>
+        </div>
+        <label class="dr-sw"><input type="checkbox" id="dr-pool-auto" data-config="poolAutoInit"><span data-dr-i18n="pool.autoInit"></span></label>
+        <button type="button" class="dr-btn sm" id="dr-pool-save" data-dr-i18n="pool.save"></button>
+      </div>
+      <label class="dr-sw dr-pool-consent"><input type="checkbox" id="dr-pool-consent"><span data-dr-i18n="pool.consent"></span></label>
+      <div class="dr-build-actions">
+        <button type="button" class="dr-btn pri" id="dr-pool-build" data-dr-i18n="pool.build"></button>
+        <button type="button" class="dr-btn" id="dr-pool-refill" data-dr-i18n="pool.refill"></button>
+        <button type="button" class="dr-btn" id="dr-pool-stop" data-dr-i18n="pool.stop"></button>
+        <button type="button" class="dr-btn danger" id="dr-pool-reset" data-dr-i18n="pool.reset"></button>
+      </div>
+      <div class="dr-msg" id="dr-pool-msg" aria-live="polite"></div>
+    </div>
   </div>
 </section>
     <section class="dr-pane"><h5 data-fold="pace"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-clock"></use></svg></span><span data-dr-i18n="repair.label.17"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="pace">
@@ -99,7 +165,7 @@
           <button class="dr-btn pri" type="button" id="dr-rain-write">掷骰并现写</button>
           <button class="dr-btn sm" type="button" id="dr-rain-stop" hidden>停止现写</button></div>
       </section>
-      <nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="rainapi">模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="rainprompt">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="rainhistory">投放记录<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
+
 <div id="dr-rain-msg" class="dr-msg" role="status"></div>
       <section class="dr-pane dr-rain-slip" id="dr-rain-result" hidden>
         <details id="dr-rain-reveal"><summary id="dr-rain-caption">查看纸条</summary><p id="dr-rain-text"></p></details>
@@ -198,7 +264,7 @@
           <div class="dr-face" id="dr-coord-text"><span data-dr-i18n="repair.label.49"></span></div>
           <div class="dr-row mt" id="dr-clear-row" hidden><button type="button" class="dr-btn sm" id="dr-coord-clear"><span data-dr-i18n="repair.label.50"></span></button></div>
         </div>
-      </section><nav class="dr-jumps" aria-label="本页设置"><button type="button" data-jump="coordapi">调度模型<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="preset">提示词<span class="dr-jump-arrow" aria-hidden="true"></span></button><button type="button" data-jump="patrol">巡场设置<span class="dr-jump-arrow" aria-hidden="true"></span></button></nav>
+      </section>
 <section class="dr-pane" id="dr-guidance-pane"><h5 data-dr-i18n="layout.requirements"></h5><label class="dr-field"><span><span data-dr-i18n="repair.label.43"></span></span>
           <input type="text" id="dr-tone" data-dr-i18n-placeholder="repair.attr.4"></label><label class="dr-field"><span><span data-dr-i18n="repair.label.44"></span></span>
           <textarea id="dr-extra" rows="2" data-dr-i18n-placeholder="repair.attr.5"></textarea></label><div class="dr-row"><button type="button" class="dr-btn sm" id="dr-tone-save"><span data-dr-i18n="ui.saveTone"></span></button><button type="button" class="dr-btn sm" id="dr-extra-save"><span data-dr-i18n="ui.saveExtra"></span></button></div></section>
