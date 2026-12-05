@@ -1,9 +1,9 @@
 import * as H from './host.js';
-import { config, usesPool, loadCfg, apiConfig, configured, bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays, setConfigHooks, getDefaultPrompts, faultText } from './config.js';
+import { config, isOn, usesPool, loadCfg, apiConfig, configured, bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays, setConfigHooks, getDefaultPrompts, faultText } from './config.js';
 import {
-    jobs, epoch, bumpEpoch, readState, change, guard, startJob, stop, cancelAll, notify, busy,
+    jobs, epoch, bumpEpoch, readState, change, guard, startJob, stop, cancelAll, cancelModule, notify, busy,
     archiveActive, localEdit, lifecycle, setDiagnostic, getDiagnostic, syncVars, CHIME_VAR, COORD_VAR,
-    poolOf, deliveryForReroll,
+    poolOf, deliveryForReroll, moduleStep, powerChanged,
 } from './state.js';
 import { buildContext } from './context.js';
 import { ask } from './ask.js';
@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -45,7 +45,7 @@ function parseCards(raw, s, fromReasoning) {
 
 async function draw(s, round, ms, job, preview) {
     if (s.rainMode && !preview) throw Error('请切回空投叽再盲投');
-    if (!preview && (!config.chimeEnabled || s.paused)) throw Error('空投叽已关闭或暂停；可以试生成但不投放');
+    if (!preview && s.paused) throw Error('本局空投已暂停');
     if (usesPool(s)) return drawPool(s, round, ms, job, preview);
     let body = await buildContext(job, ms, s);
     body += '\n\n请生成 ' + config.chimeCandidates + ' 条不同方向的候选；无法贴合时返回不介入。';
@@ -66,7 +66,7 @@ async function draw(s, round, ms, job, preview) {
 }
 
 async function coordinator(s, round, ms, job, extra) {
-    if (!config.coordEnabled) throw Error('弹幕叽已关闭');
+    if (!isOn('coord')) throw Error('弹幕叽已关闭');
     let body = await buildContext(job, ms, s);
     const usedExtra = extra === undefined ? s.coordExtra : extra;
     if (usedExtra) body = '【用户一次性补充｜优先处理，不覆盖角色事实】\n' + H.cut(usedExtra, 2000) + '\n\n' + body;
@@ -89,8 +89,8 @@ async function pipeline(event, job) {
     const ms = H.messages(), anchor = H.anchorOf(ms);
     let s = readState();
     if (s.pool.reroll) s = await change(releasePoolReroll, job);
-    const rain = !!s.rainMode;
-    if (!rain && !config.chimeEnabled && !config.coordEnabled) return;
+    const rain = !!s.rainMode && isOn('rain');
+    if (!rain && (s.rainMode || !isOn('chime')) && !isOn('coord')) return;
     const checked = checkChannels(event.type);
     if (!rain && !checked.chime && !checked.coord) {
         // Private chat directions are sent directly with the main completion.
@@ -98,7 +98,7 @@ async function pipeline(event, job) {
         throw Error(checked.reason);
     }
     const chime = !rain && checked.chime, coord = checked.coord;
-    if (!rain) await validatePoolSource(job, ms);
+    if (chime) await validatePoolSource(job, ms);
     s = readState();
     if (s.turnDelivery && s.turnDelivery.anchor !== anchor) {
         s = await change(next => { next.turnDelivery = null; }, job);
@@ -113,12 +113,14 @@ async function pipeline(event, job) {
         }, job);
         if (!replay) return;
         try {
-            const replacement = rain ? await rerollRain(s, ms, job, replay) : await rerollPool(replay, ms, job);
+            const replacement = rain
+                ? await moduleStep(job, 'rain', j => rerollRain(s, ms, j, replay))
+                : await moduleStep(job, 'chime', j => rerollPool(replay, ms, j));
             setDiagnostic('');
             return replacement;
         } catch (e) {
             setDiagnostic(e.message || e);
-            if (rain) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
+            if (rain && isOn('rain')) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
             return { mode: replay.mode, key: replay.key, prompt: '' };
         }
     }
@@ -128,18 +130,18 @@ async function pipeline(event, job) {
     const errors = checked.ok ? [] : [checked.reason];
     let failed = false;
     if (rainDue(s, ms)) {
-        try { await writeRain(s, ms, job); }
+        try { await moduleStep(job, 'rain', j => writeRain(s, ms, j)); }
         catch (e) {
             failed = true; errors.push(e.message);
-            await change(next => { next.rainError = H.cut(e.message, 240); }, job);
+            if (isOn('rain')) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
         }
     }
     if (chime && !s.paused && !(usesPool(s) && poolOf(s).pending) && round - s.lastDrawAt >= config.chimeN) {
-        try { await draw(s, round, ms, job, false); } catch (e) { failed = true; errors.push(e.message); }
+        try { await moduleStep(job, 'chime', j => draw(s, round, ms, j, false)); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job); s = readState();
     if (coord && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
-        try { await coordinator(s, round, ms, job); } catch (e) { failed = true; errors.push(e.message); }
+        try { await moduleStep(job, 'coord', j => coordinator(s, round, ms, j)); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job);
     await change(next => {
@@ -196,8 +198,7 @@ async function manual(kind, fn) {
         return await Promise.race([(async () => {
             const check = checkChannels();
             const needs = kind === 'coord' ? 'coord' : (kind === 'draw' || kind === 'preview') ? 'chime' : null;
-            const enabled = needs === 'coord' ? config.coordEnabled : config.chimeEnabled;
-            if (needs && enabled && !check[needs]) throw Error(check.reason);
+            if (needs && !check[needs]) throw Error(check.reason);
             const ms = H.messages();
             let round = H.assistantRound(ms);
             if (kind !== 'preview' && kind !== 'rain-preview') round = await lifecycle(ms, j);
@@ -222,7 +223,7 @@ function checkChannels(generationType) {
         return live ? { ok: true, live: true, note: '' }
             : { ok: false, live: false, note: variable + '：预设条目未允许本次生成类型 ' + type };
     };
-    const chime = judge(CHIME_VAR, config.chimeEnabled && !readState().rainMode), coord = judge(COORD_VAR, config.coordEnabled);
+    const chime = judge(CHIME_VAR, isOn('chime') && !readState().rainMode), coord = judge(COORD_VAR, isOn('coord'));
     const notes = [chime.note, coord.note].filter(Boolean);
     const conn = apiConfig('chime');
     const route = conn.tavern ? '使用酒馆连接' : conn.url && !directAvailable(conn.url) ? '请求经酒馆后端转发' : '请求优先直连，被拦则自动转发';
@@ -252,6 +253,7 @@ export async function boot() {
         loadCfg();
         const key = H.chatKey();
         if (!key) { notify(); return; }
+        if (!isOn()) { syncVars(readState()); notify(); return; }
         const j = { chatId: key, epoch, deadline: Date.now() + 15000 };
         const ms = H.messages();
         await validatePoolSource(j, ms);
@@ -292,7 +294,7 @@ export function invalidateGrounding(index) {
 }
 
 setConfigHooks({
-    cancelAll,
+    powerChanged, cancelAll,
     notify,
     afterCommit: async () => {
         try { await localEdit(s => { retireOutOfScopeCards(s); }); }
@@ -349,6 +351,6 @@ export const app = {
             coordConfigured: configured(apiConfig('coord')),
         });
     },
-    cancel: () => { cancelAll(); notify(); },
+    cancel: module => { if (module) cancelModule(module); else cancelAll(); notify(); },
     refresh: () => { notify(); },
 };

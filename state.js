@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config, apiConfig, savingCount } from './config.js';
+import { config, isOn, apiConfig, savingCount } from './config.js';
 
 export const CHIME_VAR = 'director_chime_context';
 export const COORD_VAR = 'director_coord_context';
@@ -154,8 +154,8 @@ export function deliveryForReroll(s, event, ms) {
         d.anchor !== H.anchorOf(ms) || !Number.isInteger(d.floor)) return null;
     const last = ms.at(-1);
     if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
-    if (s.rainMode) return d.mode === 'rain' ? d : null;
-    if (d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !config.chimeEnabled || s.paused || s.pool.status === 'stale') return null;
+    if (s.rainMode) return isOn('rain') && d.mode === 'rain' ? d : null;
+    if (d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !isOn('chime') || s.paused || s.pool.status === 'stale') return null;
     return d.ids.every(id => s.pool.cards.some(c => c.id === id && c.status === 'used')) ? d : null;
 }
 
@@ -172,7 +172,7 @@ export function releaseReplayVariable(event) {
 }
 
 export function chimeText(s) {
-    if (s.rainMode || !config.chimeEnabled || s.paused) return '';
+    if (s.rainMode || !isOn('chime') || s.paused) return '';
     if (replayBinding && replayBinding.chatId === H.chatKey()) {
         const valid = s.turnDelivery?.key === replayBinding.receipt.key &&
             s.pool.reroll?.key === replayBinding.chatId + ':' + replayBinding.generationId;
@@ -189,7 +189,7 @@ export function poolPrompt(cards, faded = false) {
 }
 
 export function coordText(s) {
-    if (!config.coordEnabled || s.chatCue || !s.coordText) return '';
+    if (!isOn('coord') || s.chatCue || !s.coordText) return '';
     return '【幕后弹幕叽｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText, 1200);
 }
 
@@ -249,15 +249,46 @@ export async function startJob(kind, generationId) {
     if (savingCount()) throw Error('接口设置正在保存，请稍后再试');
     if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key)
         && (j.kind === 'chat') === (kind === 'chat'))) throw Error('叽叽家族正在处理，请稍后再试');
-    const controller = new AbortController();
-    const j = {
-        connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
+    const module = { draw: 'chime', preview: 'chime', 'pool-build': 'chime', rain: 'rain', 'rain-preview': 'rain', coord: 'coord', chat: 'coord' }[kind];
+    checkPower(module);
+    const j = createJob({
+        module, connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
         kind, chatId: key, epoch, generationId: generationId || '', cancelled: false,
-        controller, signal: controller.signal, deadline: Date.now() + config.prepareTimeout * 1000,
-    };
+        deadline: Date.now() + config.prepareTimeout * 1000,
+    });
+    jobs.add(j); notify(); return j;
+}
+
+function checkPower(module) {
+    if (!isOn()) throw Error('叽叽家族总开关已关闭');
+    if (!isOn(module)) throw Error(({ chime: '空投叽', rain: '捣蛋叽', coord: '弹幕叽' })[module] + '已关闭');
+}
+
+function createJob(fields) {
+    const controller = new AbortController();
+    const j = { ...fields, controller, signal: controller.signal, cancelled: false };
     j.cancelPromise = new Promise((_, reject) => { j.rejectCancel = reject; });
     j.cancelPromise.catch(() => {});
-    jobs.add(j); notify(); return j;
+    return j;
+}
+
+// A main reply can prepare a slip and run a patrol. Give each operation its own cancellation scope.
+export async function moduleStep(parent, module, run) {
+    checkPower(module);
+    await guard(parent);
+    const step = createJob({ kind: parent.kind, module, chatId: parent.chatId, epoch: parent.epoch,
+        generationId: parent.generationId, connections: parent.connections, deadline: parent.deadline });
+    const abort = () => stop(step);
+    if (parent.signal.aborted || !isOn(module)) throw Error('任务已取消');
+    parent.signal.addEventListener('abort', abort, { once: true });
+    jobs.add(step);
+    try { return await Promise.race([run(step), step.cancelPromise]); }
+    finally { parent.signal.removeEventListener('abort', abort); jobs.delete(step); }
+}
+
+export function powerChanged() {
+    for (const job of jobs) if (!isOn(job.module)) stop(job);
+    if (H.chatKey()) syncVars(readState());
 }
 
 export function stop(job) {
@@ -267,6 +298,7 @@ export function stop(job) {
 }
 
 export function cancelAll() { jobs.forEach(stop); }
+export function cancelModule(module) { for (const job of jobs) if (job.module === module) stop(job); }
 
 export function busy() { return Array.from(jobs).some(j => !j.cancelled); }
 

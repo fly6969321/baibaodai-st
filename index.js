@@ -1,7 +1,8 @@
+import { isOn } from './config.js';
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, setDiagnostic, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
+import { CHIME_VAR, COORD_VAR, setDiagnostic, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { rainCue, consumeRain } from './rain.js';
 
@@ -36,14 +37,14 @@ async function onBeforeGeneration(type, _params, dryRun) {
     if (dryRun) return;
     if (SKIP_TYPES.indexOf(type) >= 0) return;
     releaseReplayVariable();
-    if (active && active.ended) {
+    if (active && (active.ended || !isOn())) {
         const previous = active;
         active = null;
         await finish({ chatId: previous.chatId, generationId: previous.generationId,
             ok: false, verifiedInjection: false, reason: 'no-reply' });
     }
     const chatId = H.chatKey();
-    if (!chatId) return;
+    if (!chatId || !isOn()) return;
     if (groupTurn) groupTurn.seen++;
     const event = {
         chatId,
@@ -76,6 +77,7 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
         current.anchor = H.anchorOf(H.messages());
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
+        current.coordInjectionText = H.getChatVar(COORD_VAR);
         current.preparedRain = rainCue(readState());
         current.ready = true;
         remember(true);
@@ -104,12 +106,24 @@ function onRequestReady(data) {
     // 绑定首个匹配的主请求对象，后续辅助请求不能覆盖，后续监听器对messages
     // 的替换则仍反映在该对象上，结算时核验的就是实际发出的payload。
     current.request = data;
+    // A preset may have expanded a macro just before a switch was turned off.
+    for (const [module, text] of [['chime', current.injectionText], ['coord', current.coordInjectionText]]) {
+        if (!text || isOn(module)) continue;
+        if (module === 'chime') current.chimeDisabledBeforeSend = true;
+        for (let i = data.messages.length - 1; i >= 0; i--) {
+            const m = data.messages[i];
+            if (m.role !== 'system' || typeof m.content !== 'string' || !m.content.includes(text)) continue;
+            const content = m.content.replaceAll(text, '');
+            if (content.trim()) data.messages[i] = { ...m, content };
+            else data.messages.splice(i, 1);
+        }
+    }
     releaseReplayVariable(current.event);
     const cue = currentChatCue();
     const preparedRain = current.preparedRain;
     const state = readState();
     let rain;
-    if (!current.event.groupFollowup && !current.event.continuation && state.rainMode) {
+    if (!current.event.groupFollowup && !current.event.continuation && state.rainMode && isOn('rain')) {
         if (current.replay) {
             if (current.replay.mode === 'rain' && current.replay.batch && state.turnDelivery?.key === current.replay.key) rain = current.replay;
         } else if (preparedRain && state.rainPending?.id === preparedRain.id) rain = preparedRain;
@@ -167,8 +181,8 @@ async function completeGeneration(stopped) {
     releaseReplayVariable(current.event);
     const delivery = { chatId: current.chatId, key: current.generationId, anchor: current.anchor,
         floor: ownStream ? stream.messageId : current.replyIndex };
-    if (hasReply && current.injectionText && !verifiedInjection) {
-        setDiagnostic('本轮最终请求没有包含创意空投变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
+    if (hasReply && current.injectionText && !verifiedInjection && !current.chimeDisabledBeforeSend) {
+        setDiagnostic('本轮最终请求没有包含空投叽变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
         receipt: ok ? { ...delivery, mode: 'pool' } : null });

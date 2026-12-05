@@ -1,4 +1,4 @@
-import { apiConfig } from './config.js';
+import { apiConfig, isOn } from './config.js';
 import { formatReply } from './chat-format.js';
 
 export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit }) {
@@ -20,7 +20,29 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
     const settings = $('dr-chat-settings'), toggle = $('dr-chat-settings-toggle');
     function showSettings(show) { settings.hidden = !show; toggle.setAttribute('aria-expanded', String(show)); }
     on(toggle, 'click', () => showSettings(settings.hidden));
-    function close() { if (dialog.open) dialog.close(); showSettings(false); }
+    const panel = $('dr-panel');
+    function fitDialog() {
+        if (!dialog.open) return;
+        const rect = panel.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const viewport = window.visualViewport;
+        const x = viewport?.offsetLeft || 0, y = viewport?.offsetTop || 0;
+        const width = Math.min(rect.width, (viewport?.width || window.innerWidth) - 8);
+        const height = Math.min(rect.height, (viewport?.height || window.innerHeight) - 8);
+        const left = Math.max(x + 4, Math.min(rect.left, x + (viewport?.width || window.innerWidth) - width - 4));
+        const top = Math.max(y + 4, Math.min(rect.top, y + (viewport?.height || window.innerHeight) - height - 4));
+        for (const [name, value] of Object.entries({ left, top, width, height })) {
+            dialog.style.setProperty('--dr-chat-' + name, value + 'px');
+        }
+    }
+    const observer = window.ResizeObserver && new window.ResizeObserver(fitDialog);
+    on(window, 'resize', fitDialog);
+    if (window.visualViewport) {
+        on(window.visualViewport, 'resize', fitDialog);
+        on(window.visualViewport, 'scroll', fitDialog);
+    }
+    on(dialog, 'close', () => { observer?.disconnect(); showSettings(false); });
+    function close() { observer?.disconnect(); if (dialog.open) dialog.close(); showSettings(false); }
 
     function resizeInput() {
         input.style.height = 'auto';
@@ -37,7 +59,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         $('dr-chat-open').disabled = !r.chatId;
         $('dr-chat-model-name').textContent = apiConfig('chat', r.cfg).model || '待选择聊天模型';
         $('dr-chat-connection').hidden = $('dr-chat-reuse').checked;
-        $('dr-chat-send').disabled = !r.cfg.coordEnabled || !r.chatId || !!sending;
+        $('dr-chat-send').disabled = !isOn('coord', r.cfg) || !r.chatId || !!sending;
         if (!dialog.open) return;
         const turns = r.state.dingTurns || [], sig = JSON.stringify([turns, sending?.text]);
         $('dr-chat-empty').hidden = turns.length > 0 || !!sending;
@@ -57,12 +79,14 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
             } else log.scrollTop = (follow || (sending && turns.length === sending.priorCount)) ? log.scrollHeight : previousTop;
             shownTurns = turns.length;
         }
-        if (!r.cfg.coordEnabled) msg('dr-chat-status', '请先启用弹幕叽', 'warn');
+        const paused = !isOn('coord', r.cfg);
+        $('dr-chat-paused').hidden = !paused;
+        if (paused) $('dr-chat-paused').textContent = (isOn(null, r.cfg) ? '弹幕叽已关闭' : '总开关已关闭') + '，可以回看聊天记录。';
     }
 
     on($('dr-chat-open'), 'click', () => {
         if (!getChat() || dialog.open) return;
-        dialog.showModal(); drawn = ''; resizeInput();
+        dialog.showModal(); fitDialog(); observer?.observe(panel); drawn = ''; resizeInput();
         render(app().snapshot());
         if (window.matchMedia?.('(pointer:fine)').matches) input.focus();
     });
@@ -103,7 +127,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
     });
     on($('dr-chat-form'), 'submit', async e => {
         e.preventDefault();
-        if (sending || !input.value.trim() || !getChat()) return;
+        if (sending || !input.value.trim() || !getChat() || !isOn('coord', app().snapshot().cfg)) return;
         const request = { chatId: getChat(), text: input.value.trim(), priorCount: app().snapshot().state.dingTurns?.length || 0 };
         sending = request; input.value = ''; resizeInput();
         render(app().snapshot()); msg('dr-chat-status', '弹幕叽正在回复…');

@@ -97,7 +97,7 @@ T.group('旧池记录与诊断');
 await E.app.resetPool(true);
 await flushUI();
 T.ok('清池后的记录标明旧卡池', /旧卡池记录/.test(document.getElementById('dr-hist').textContent));
-T.ok('清池后显示当前卡池已投0', /当前卡池.*已投0/.test(document.getElementById('dr-pool-summary').textContent));
+T.ok('清池后显示当前卡池已投0', /当前卡池[\s\S]*已投0/.test(document.getElementById('dr-pool-summary').textContent));
 const check = await E.app.selfCheck();
 T.eq('诊断自检正常返回', check.ok, true);
 

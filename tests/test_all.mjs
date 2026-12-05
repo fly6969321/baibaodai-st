@@ -464,7 +464,7 @@ async function runTurn(env, type, opts) {
     const r3 = await env3.engine.app.drawNow();
     T.ok('投放关着时手动抽报已关闭', !r3.ok && /已关闭/.test(r3.reason), r3.reason);
     const r4 = await env3.engine.app.previewDraw();
-    T.ok('投放关着仍可试抽（不投放）', r4.ok && r4.cards.length > 0, r4.reason);
+    T.ok('关闭空投叽也暂停试抽', !r4.ok && /空投叽已关闭/.test(r4.reason), r4.reason);
 }
 
 // ── 19. 试抽不扣卡 ────────────────────────────────────────────

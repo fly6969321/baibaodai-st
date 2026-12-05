@@ -1,4 +1,4 @@
-import { apiConfig, configured, usesPool } from './config.js';
+import { apiConfig, configured, isOn, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTexts } from './rain.js';
 import { t } from './text.js';
 import { createTavernUI } from './panel-tavern.js';
@@ -11,7 +11,9 @@ let panel = null, ball = null, relayUI = null, chatUI = null, tavernUI = null;
 let cleanups = [], disposed = false, refreshId = 0, currentChat = null, snap = null;
 const dirty = new Set(), inputRevision = new Map();
 let pending = 0, poll = null, pollCount = 0;
-let deliveryIntent = null, resetConfirmationChat = null, repairArmed = false;
+const powerIntents = new Map();
+let previousMode = null;
+let resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
 let poolPage = 0, poolInventoryVisible = false, poolCategory = 'plot';
 let prefs = {}, theme = 'day', themeMode = 'auto', colorScheme, switchingMode = false, managingTags = false;
@@ -54,7 +56,8 @@ function applyTheme() {
     theme = themeMode === 'auto' ? system : themeMode;
     ball.dataset.theme = panel.dataset.theme = theme;
     const button = $('dr-theme');
-    button.textContent = themeMode === 'auto' ? '◐' : theme === 'day' ? '☀' : '☾';
+    button.dataset.mode = themeMode;
+    button.querySelector('use').setAttribute('href', '#dr-glyph-' + ({ day: 'sun', night: 'moon', auto: 'auto' })[themeMode]);
     const labels = { auto: '跟随系统', day: '浅色', night: '深色' };
     const next = themeMode === 'auto' ? (system === 'day' ? 'night' : 'day') : themeMode === system ? 'auto' : system;
     button.dataset.next = next;
@@ -65,7 +68,11 @@ function applyTheme() {
 function applyBallHidden(hidden) {
     ball.classList.toggle('hide', !!hidden);
     const btn = $('dr-ball-toggle');
-    if (btn) btn.textContent = hidden ? '📍' : '📌';
+    if (btn) {
+        btn.setAttribute('aria-pressed', String(!hidden));
+        btn.title = hidden ? '显示小叽浮窗入口' : '隐藏小叽浮窗入口';
+        btn.setAttribute('aria-label', btn.title);
+    }
 }
 
 function insets() {
@@ -189,13 +196,13 @@ function renderPool(r) {
             + ' · ' + t('pool.countUsed') + a.filter(c => c.status === 'used').length;
     }).join('\n');
     const state = p.status === 'building' && !r.busy ? 'paused' : p.status;
-    const totals = t('pool.current') + ' · ' + t('pool.countAvailable') + all.filter(c => c.status === 'available').length
-        + ' · ' + t('pool.countReserved') + all.filter(c => c.status === 'reserved').length
-        + ' · ' + t('pool.countUsed') + all.filter(c => c.status === 'used').length;
-    $('dr-pool-summary').textContent = totals + '\n' + (state === 'ready' ? '' : t('pool.status.' + (state || 'empty')) + '\n')
-        + summary + (p.pending ? '\n' + t('pool.pendingHint') : '') + (p.error ? '\n' + p.error : '');
-    $('dr-pool-summary').style.whiteSpace = 'pre-line';
-    ['dr-pool-build', 'dr-pool-refill', 'dr-pool-save', 'dr-pool-reset'].forEach(id => { $(id).disabled = !!r.busy || pending > 0; });
+    for (const el of $('dr-pool-summary').querySelectorAll('[data-stock]')) {
+        el.textContent = all.filter(card => card.status === el.dataset.stock).length;
+    }
+    $('dr-stock-note').textContent = [state !== 'ready' && t('pool.status.' + (state || 'empty')), p.pending && t('pool.pendingHint'), p.error].filter(Boolean).join(' · ');
+    $('dr-stock-types').textContent = summary;
+    ['dr-pool-build', 'dr-pool-refill'].forEach(id => { $(id).disabled = !isOn('chime', r.cfg) || !!r.busy || pending > 0; });
+    ['dr-pool-save', 'dr-pool-reset'].forEach(id => { $(id).disabled = !!r.busy || pending > 0; });
     const canRealign = p.status === 'stale' && p.sourceMismatch && p.sourceMismatch.openingOnly === true;
     $('dr-pool-realign-row').hidden = !canRealign;
     $('dr-pool-realign').disabled = !!r.busy || pending > 0 || !app() || typeof app().realignPoolSource !== 'function';
@@ -318,7 +325,8 @@ function renderRain(r, changed) {
     const s = r.state, o = rainOptions(s), blocked = !r.chatId || pending > 0 || !!r.busy;
     const page = panel.querySelector('.dr-tab.on')?.dataset.page;
     const mode = s.rainMode ? 'rain' : 'chime';
-    if (!switchingMode && page !== 'coord' && page !== mode) showPage(mode);
+    if (!switchingMode && page !== 'coord' && (changed || previousMode !== mode) && page !== mode) showPage(mode);
+    previousMode = mode;
     if (changed) {
         managingTags = false; $('dr-rain-newtag').value = ''; $('dr-rain-group').value = '自定义';
         $('dr-rain-preview-box').hidden = true; $('dr-rain-reveal').open = false;
@@ -326,7 +334,7 @@ function renderRain(r, changed) {
     }
     const writer = apiConfig('rain', r.cfg);
     $('dr-rain-model').textContent = (r.cfg.tavernBindings?.rain ? '酒馆 · ' : r.cfg.rainUseEye ? '沿用空投 · ' : '现写模型 · ') + (configured(writer) ? writer.model : '待配置');
-    const canWrite = s.rainMode && o.tags.length > 0 && !blocked;
+    const canWrite = isOn('rain', r.cfg) && s.rainMode && o.tags.length > 0 && !blocked;
     $('dr-rain-preview').disabled = !canWrite;
     $('dr-rain-stop').hidden = !r.rainManualBusy;
     $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
@@ -356,6 +364,40 @@ function renderRain(r, changed) {
     $('dr-rain-error').hidden = !s.rainError;
 }
 
+function renderPower(c, state) {
+    for (const button of panel.querySelectorAll('[data-power]')) {
+        const key = button.dataset.power, master = key === 'family';
+        const enabled = powerIntents.get(key) ?? (c[key + 'Enabled'] !== false && (key !== 'chime' || !state.paused));
+        button.setAttribute('aria-checked', String(enabled));
+        button.setAttribute('aria-busy', String(powerIntents.has(key)));
+        button.disabled = powerIntents.has(key);
+        if (!master) button.querySelector('.dr-power-label').textContent = enabled ? '开启' : '关闭';
+        const target = master ? panel : $('dr-page-' + key);
+        target.dataset.powerState = enabled ? 'on' : 'off';
+    }
+    const notice = $('dr-master-note');
+    notice.hidden = c.familyEnabled !== false;
+}
+
+async function togglePower(button) {
+    const key = button.dataset.power, api = app(), id = currentChat;
+    if (!api || !snap || powerIntents.has(key)) return;
+    const enabled = button.getAttribute('aria-checked') !== 'true';
+    powerIntents.set(key, enabled);
+    renderPower(snap.cfg, snap.state); msg('dr-power-msg', '');
+    try {
+        const saved = await api.saveCfg({ [key + 'Enabled']: enabled });
+        if (saved?.ok === false) throw Error(saved.reason);
+        const r = await api.snapshot();
+        if (enabled && id && r.chatId === id && currentChat === id) {
+            if (key === 'chime' && r.state.paused) await api.setPaused(false);
+            if (isOn(key, r.cfg) && (key === 'chime' || key === 'rain') && panel.querySelector('.dr-tab.on')?.dataset.page === key && !!r.state.rainMode !== (key === 'rain'))
+                await api.setRainMode(key === 'rain', id);
+        }
+    } catch (e) { msg('dr-power-msg', e.message, 'err'); }
+    finally { powerIntents.delete(key); await refresh(); }
+}
+
 function render(r) {
     const s = r.state, c = r.cfg, changed = currentChat !== r.chatId;
     if (changed) {
@@ -365,7 +407,7 @@ function render(r) {
         $('dr-preview-box').hidden = true;
     }
     currentChat = r.chatId;
-    if (changed) { poolPage = 0; $('dr-pool-consent').checked = false; deliveryIntent = null; closeResetDialog(); closeRealignDialog(); }
+    if (changed) { poolPage = 0; $('dr-pool-consent').checked = false; closeResetDialog(); closeRealignDialog(); }
     renderPool(r);
     $('dr-channel').textContent = r.channels ? r.channels.reason : t('repair.channelPending');
     if (s.ngSuggested) $('dr-channel').textContent += ' · ' + t('repair.ng');
@@ -375,11 +417,7 @@ function render(r) {
     cards($('dr-face'), manualCards);
     $('dr-close-card').disabled = !manualCards.length || !!r.busy || pending > 0;
     $('dr-coord-text').textContent = s.chatCue?.text || s.coordText || t('ui.noCoord');
-    const changingDelivery = deliveryIntent && deliveryIntent.chatId === r.chatId;
-    $('dr-delivery-toggle').setAttribute('aria-checked', String(changingDelivery ? deliveryIntent.enabled : !!c.chimeEnabled && !s.paused));
-    $('dr-delivery-toggle').setAttribute('aria-busy', String(!!changingDelivery));
-    $('dr-delivery-toggle').disabled = pending > 0;
-    fill($('dr-coord-on'), c.coordEnabled, changed);
+    renderPower(c, s);
     renderDrawCategories(c);
     fill($('dr-tone'), s.tone || '', changed);
     fill($('dr-extra'), s.coordExtra || '', changed);
@@ -407,8 +445,9 @@ function render(r) {
         cards(list, h.cards || (h.card ? [{ hook: h.card, title: h.pool }] : []));
         row.append(label, list); history.appendChild(row);
     });
-    $('dr-cancel').disabled = false;
-    ['dr-draw', 'dr-preview', 'dr-coord-run'].forEach(id => { $(id).disabled = !!r.busy || pending > 0; });
+    $('dr-pool-stop').disabled = $('dr-cancel').disabled = !isOn('chime', c);
+    ['dr-draw', 'dr-preview'].forEach(id => { $(id).disabled = !isOn('chime', c) || !!r.busy || pending > 0; });
+    $('dr-coord-run').disabled = !isOn('coord', c) || !!r.busy || pending > 0;
     const fault = r.configFault || '';
     $('dr-config-fault').hidden = !fault;
     $('dr-config-fault').textContent = fault;
@@ -527,7 +566,7 @@ function bind() {
     panel.querySelectorAll('.dr-tab').forEach(tab => {
         on(tab, 'click', async () => {
             const page = tab.dataset.page;
-            if (page === 'coord' || !currentChat || !snap) { showPage(page); return; }
+            if (page === 'coord' || !currentChat || !snap || !isOn(page, snap.cfg)) { showPage(page); return; }
             if (switchingMode) return;
             const rain = page === 'rain';
             if (!!snap.state.rainMode === rain) { showPage(page); return; }
@@ -615,27 +654,13 @@ function bind() {
     on(window, 'baobaodai:open', () => { openPanel(); });
     on(window, 'baobaodai:updated', refresh);
     on(window, 'resize', clampAll);
-    on($('dr-delivery-toggle'), 'click', function () {
-        if (deliveryIntent || pending || !app()) return;
-        const intent = { enabled: this.getAttribute('aria-checked') !== 'true', chatId: currentChat };
-        deliveryIntent = intent;
-        this.setAttribute('aria-checked', String(intent.enabled));
-        act('dr-msg1', async api => {
-            try {
-                const result = await api.saveCfg({ chimeEnabled: intent.enabled });
-                if (result && result.ok === false) return result;
-                const current = await api.snapshot();
-                if (intent.enabled && current.chatId === intent.chatId && current.state.paused) return await api.setPaused(false);
-                return result;
-            } finally { if (deliveryIntent === intent) deliveryIntent = null; }
-        });
-    });
-    on($('dr-coord-on'), 'change', function () {
-        const enabled = this.checked;
-        act('dr-msg3', async api => {
-            try { return await api.saveCfg({ coordEnabled: enabled }); }
-            finally { dirty.delete('dr-coord-on'); $('dr-coord-on').checked = (await api.snapshot()).cfg.coordEnabled; }
-        });
+    for (const button of panel.querySelectorAll('[data-power]')) on(button, 'click', () => togglePower(button));
+    for (const button of panel.querySelectorAll('[data-jump]')) on(button, 'click', () => {
+        const head = panel.querySelector('[data-fold="' + button.dataset.jump + '"]');
+        if (head.getAttribute('aria-expanded') !== 'true') head.click();
+        head.focus({ preventScroll: true });
+        const body = $('dr-panel-body');
+        body.scrollTop += head.getBoundingClientRect().top - body.getBoundingClientRect().top - 10;
     });
     panel.querySelectorAll('[data-draw-category]').forEach(e => {
         on(e, 'change', () => {
@@ -649,7 +674,7 @@ function bind() {
     on($('dr-pool-toggle'), 'click', () => { poolInventoryVisible = !poolInventoryVisible; renderPoolVisibility(); });
     click('dr-pool-build', 'dr-pool-msg', a => startPool(a, false));
     click('dr-pool-refill', 'dr-pool-msg', a => startPool(a, true));
-    click('dr-pool-stop', 'dr-pool-msg', a => { a.cancel(); return { ok: true, reason: t('pool.stopped') }; });
+    click('dr-pool-stop', 'dr-pool-msg', a => { a.cancel('chime'); return { ok: true, reason: t('pool.stopped') }; });
     click('dr-pool-save', 'dr-pool-msg', a => { if ($('dr-pool-auto').checked) poolConsent(); return saveFields(a, '#dr-pool-pane [data-config]'); });
     on($('dr-pool-realign'), 'click', () => {
         if (!snap || !app() || pending || snap.busy || $('dr-pool-realign-row').hidden
@@ -719,7 +744,7 @@ function bind() {
         return r;
     });
     click('dr-close-card', 'dr-msg1', a => a.closeCard(false));
-    click('dr-cancel', 'dr-msg1', a => { a.cancel(); return { ok: true, reason: t('repair.cancelled') }; });
+    click('dr-cancel', 'dr-msg1', a => { a.cancel('chime'); return { ok: true, reason: t('repair.cancelled') }; });
     click('dr-check', 'dr-msg1', async a => {
         const r = await a.selfCheck();
         return { ok: r.ok, reason: r.reason + '\n' + t('ui.localOnly') };

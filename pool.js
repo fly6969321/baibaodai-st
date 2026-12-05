@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config, usesPool, loadCfg, apiConfig, configured } from './config.js';
+import { config, isOn, usesPool, loadCfg, apiConfig, configured } from './config.js';
 import {
     jobs, epoch, readState, change, guard, scope, startJob, stop, cancelAll, notify,
     poolOf, poolPrompt, newPool, releasePool, consumePool, archiveActive, localEdit, setDiagnostic, getDiagnostic,
@@ -262,7 +262,7 @@ export async function realignPoolSource(options = {}) {
 }
 
 export async function bindPool(job, channelAvailable = true) {
-    if (!channelAvailable || !job.generationId || !config.chimeEnabled) return;
+    if (!channelAvailable || !job.generationId || !isOn('chime')) return;
     const s = readState(), p = poolOf(s);
     if (!usesPool(s) || s.rainMode || s.paused || s.floatStage === 'done' || !p.pending || !s.activeCards.length) return;
     await change(next => {
@@ -398,7 +398,7 @@ export async function discardPoolCard(id) {
 
 export async function maybeAutoPool() {
     try {
-        if (!config.poolAutoInit || !config.chimeEnabled || jobs.size) return;
+        if (!config.poolAutoInit || !isOn('chime') || jobs.size) return;
         const key = H.chatKey(); if (!key) return;
         const j = { chatId: key, epoch, deadline: Date.now() + 10000 };
         const s = readState(), p = poolOf(s);

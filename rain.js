@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config } from './config.js';
+import { config, isOn } from './config.js';
 import { ask } from './ask.js';
 import { loreExcerpt } from './context.js';
 import { change, guard, localEdit, epoch, notify } from './state.js';
@@ -53,7 +53,8 @@ export function setRainMode(on, chatId) {
         const ms = H.messages();
         s.rainAt = turns(ms);
         s.rainAnchor = H.anchorOf(ms);
-        s.rainPending = null;
+        // A paused writer keeps its queued batch while the player uses the blind pool.
+        if (!on && isOn('rain')) s.rainPending = null;
         s.rainError = '';
         // The two schedules start from the turn in which the player switches.
         if (!on) s.lastDrawAt = H.assistantRound(ms);
@@ -134,7 +135,7 @@ function rainStory(ms, floors) {
 }
 
 export function rainDue(s, ms) {
-    if (!s.rainMode || !rainOptions(s).auto || s.rainPending) return false;
+    if (!isOn('rain') || !s.rainMode || !rainOptions(s).auto || s.rainPending) return false;
     const anchor = H.anchorOf(ms), count = turns(ms);
     return !!anchor && anchor !== s.rainAnchor && count - (s.rainAt ?? count) >= rainOptions(s).every;
 }
@@ -206,7 +207,7 @@ function batchCue(batch) {
 }
 
 export function rainCue(s) {
-    return s.rainMode && s.rainPending ? batchCue(s.rainPending) : null;
+    return isOn('rain') && s.rainMode && s.rainPending ? batchCue(s.rainPending) : null;
 }
 
 export async function rerollRain(s, ms, job, previous) {

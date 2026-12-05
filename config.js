@@ -4,6 +4,7 @@ import { relayBase, clearDirectCache } from './relay.js';
 import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT } from './prompts.js';
 
 export const DEFAULTS = {
+    familyEnabled: true, rainEnabled: true,
     chimeMode: 'pool', poolModeVersion: 1, poolAutoInit: false, poolTotalCount: 200,
     poolPlotOn: true, poolEmotionOn: true, poolNsfwOn: false, poolAdults: false,
     poolPrompt: POOL_PROMPT, poolTimeout: 300, poolDrawCategory: 'auto',
@@ -29,7 +30,7 @@ function bool(x, d) { return x === undefined ? d : x === true || x === 'true' ||
 
 export function normalizeCfg(raw) {
     const c = Object.assign({}, DEFAULTS, raw || {});
-    ['chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord', 'rainUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
+    ['familyEnabled', 'rainEnabled', 'chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord', 'rainUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.chimeMode = c.poolModeVersion === 1 && raw && raw.poolModeVersion === 1 && raw.chimeMode === 'dynamic' ? 'dynamic' : 'pool';
     c.poolModeVersion = 1;
     c.chimeN = int(c.chimeN, 5, 1, 50); c.chimeCandidates = int(c.chimeCandidates, 3, 2, 5);
@@ -53,6 +54,10 @@ export function normalizeCfg(raw) {
     const selected = Array.isArray(c.poolDrawCategories) ? c.poolDrawCategories : [c.poolDrawCategory];
     c.poolDrawCategories = selected.indexOf('auto') >= 0 ? ['auto'] : ['plot', 'emotion', 'nsfw'].filter(k => selected.indexOf(k) >= 0);
     return normalizeRelays(c);
+}
+
+export function isOn(module, c = config) {
+    return c.familyEnabled !== false && (!module || c[module + 'Enabled'] !== false);
 }
 
 // Older installations may still explicitly select the original dynamic generator.
@@ -146,7 +151,7 @@ let cfgQueue = Promise.resolve();
 function cfgSerial(fn) { const p = cfgQueue.then(fn, fn); cfgQueue = p.catch(() => {}); return p; }
 
 // hooks 由 engine 注入：写配置前要取消在跑的任务，写完要同步投放范围与注入
-let hooks = { cancelAll() {}, afterCommit: async () => {}, notify() {} };
+let hooks = { powerChanged() {}, cancelAll() {}, afterCommit: async () => {}, notify() {} };
 export function setConfigHooks(next) { hooks = Object.assign({}, hooks, next); }
 
 export function commitCfg(edit, expectedRevision) {
@@ -167,6 +172,17 @@ export function commitCfg(edit, expectedRevision) {
 export function saveCfg(patch) {
     patch = clone(patch || {});
     const expected = patch.expectedRevision; delete patch.expectedRevision;
+    const keys = Object.keys(patch);
+    if (keys.length && keys.every(k => ['familyEnabled', 'chimeEnabled', 'rainEnabled', 'coordEnabled'].includes(k))) {
+        return cfgSerial(() => {
+            const fresh = readCfg();
+            if (expected !== undefined && expected !== fresh.relayRevision) throw Error('配置已变化，请重新载入');
+            const next = normalizeCfg({ ...fresh, ...patch });
+            writeRawCfg(next); config = next;
+            hooks.powerChanged(); hooks.notify();
+            return { ok: true, revision: next.relayRevision };
+        });
+    }
     return commitCfg(next => {
         if (Object.keys(patch).some(k => /^relay|RelayId$/.test(k) || k === 'eyeRelayId' || k === 'coordRelayId')) throw Error('中转站请使用专用保存/选择操作');
         ['eye', 'coord', 'rain'].forEach(prefix => {

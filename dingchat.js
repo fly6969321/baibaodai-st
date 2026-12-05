@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config, loadCfg } from './config.js';
+import { isOn, loadCfg } from './config.js';
 import { ask } from './ask.js';
 import { buildContext } from './context.js';
 import { readState, change, startJob, stop, jobs, guard, notify, epoch, serial, syncVars } from './state.js';
@@ -76,7 +76,7 @@ function validateEdit(e, targets, request, ms) {
 }
 
 export function currentChatCue() {
-    if (!config.coordEnabled) return null;
+    if (!isOn('coord')) return null;
     const cue = readState().chatCue;
     if (!cue || !cue.text) return null;
     return { ...cue, prompt: '【弹幕叽 · 本局剧情安排】\n' + cue.text };
@@ -95,7 +95,7 @@ export async function sendDingChat(request, expectedChat, generating) {
     if (!message || message.length > 8000) throw Error('消息须为 1 至 8000 字');
     if (!expectedChat || H.chatKey() !== expectedChat) throw Error('请先打开目标聊天');
     loadCfg();
-    if (!config.coordEnabled) throw Error('请先启用弹幕叽');
+    if (!isOn('coord')) throw Error('请先启用弹幕叽');
     const job = await startJob('chat');
     let edit, owner;
     try {
