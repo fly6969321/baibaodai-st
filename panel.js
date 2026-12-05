@@ -1,19 +1,20 @@
-import { apiConfig, usesPool } from './config.js';
+import { apiConfig, configured, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTexts } from './rain.js';
 import { t } from './text.js';
+import { createTavernUI } from './panel-tavern.js';
 import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
 
 const PREFS_KEY = 'com.fly6969321.director.panel.v1';
 
-let panel = null, ball = null, relayUI = null, chatUI = null;
+let panel = null, ball = null, relayUI = null, chatUI = null, tavernUI = null;
 let cleanups = [], disposed = false, refreshId = 0, currentChat = null, snap = null;
 const dirty = new Set(), inputRevision = new Map();
 let pending = 0, poll = null, pollCount = 0;
 let deliveryIntent = null, resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
 let poolPage = 0, poolInventoryVisible = false, poolCategory = 'plot';
-let prefs = {}, theme = 'day', switchingMode = false, managingTags = false;
+let prefs = {}, theme = 'day', themeMode = 'auto', colorScheme, switchingMode = false, managingTags = false;
 
 function $(id) { return document.getElementById(id); }
 function app() { return window.__baobaodaiApp; }
@@ -49,9 +50,16 @@ function localize() {
 }
 
 function applyTheme() {
+    const system = colorScheme?.matches ? 'night' : 'day';
+    theme = themeMode === 'auto' ? system : themeMode;
     ball.dataset.theme = panel.dataset.theme = theme;
-    $('dr-theme').textContent = theme === 'day' ? '🌙' : '☀️';
-    prefs.theme = theme;
+    const button = $('dr-theme');
+    button.textContent = themeMode === 'auto' ? '◐' : theme === 'day' ? '☀' : '☾';
+    const labels = { auto: '跟随系统', day: '浅色', night: '深色' };
+    const next = themeMode === 'auto' ? (system === 'day' ? 'night' : 'day') : themeMode === system ? 'auto' : system;
+    button.dataset.next = next;
+    button.title = '当前' + labels[themeMode] + '，切换为' + labels[next];
+    button.setAttribute('aria-label', button.title);
 }
 
 function applyBallHidden(hidden) {
@@ -317,7 +325,7 @@ function renderRain(r, changed) {
         for (const id of ['dr-rain-msg', 'dr-rain-tag-msg', 'dr-rain-api-msg', 'dr-rain-prompt-msg']) msg(id, '');
     }
     const writer = apiConfig('rain', r.cfg);
-    $('dr-rain-model').textContent = (r.cfg.rainUseEye ? '沿用空投 · ' : '现写模型 · ') + (writer.url && writer.model || '待配置');
+    $('dr-rain-model').textContent = (r.cfg.tavernBindings?.rain ? '酒馆 · ' : r.cfg.rainUseEye ? '沿用空投 · ' : '现写模型 · ') + (configured(writer) ? writer.model : '待配置');
     const canWrite = s.rainMode && o.tags.length > 0 && !blocked;
     $('dr-rain-preview').disabled = !canWrite;
     $('dr-rain-stop').hidden = !r.rainManualBusy;
@@ -382,6 +390,7 @@ function render(r) {
     renderRain(r, changed);
     panel.querySelectorAll('[data-pool-only]').forEach(e => { e.hidden = !usesPool(s, c); });
     panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = usesPool(s, c); });
+    tavernUI.render(c);
     chatUI.render(r);
     relayUI.renderRelays(c);
     ['chime', 'coord', 'rain'].forEach(kind => {
@@ -509,7 +518,7 @@ function bind() {
     setupDrag(ball, ball, true);
     setupDrag($('dr-panel-head'), panel, false);
     on($('dr-close'), 'click', () => { closeResetDialog(); closeRealignDialog(); panel.classList.remove('show'); });
-    on($('dr-theme'), 'click', () => { theme = theme === 'day' ? 'night' : 'day'; applyTheme(); remember(); });
+    on($('dr-theme'), 'click', () => { themeMode = $('dr-theme').dataset.next; prefs.theme = themeMode; applyTheme(); remember(); });
     on($('dr-ball-toggle'), 'click', () => {
         const hidden = !ball.classList.contains('hide');
         applyBallHidden(hidden);
@@ -572,7 +581,7 @@ function bind() {
     for (const action of ['write', 'preview']) {
         click('dr-rain-' + action, 'dr-rain-msg', async api => {
             const id = currentChat, preview = action === 'preview';
-            if (relayUI.hasDraft('rain')) throw Error('请先保存现写模型，或在「现写模型配置」里放弃草稿。');
+            if (!snap.cfg.tavernBindings?.rain && relayUI.hasDraft('rain')) throw Error('请先保存现写模型，或在「现写模型配置」里放弃草稿。');
             if (dirty.has('rainPrompt') || dirty.has('rainReference')) throw Error('请先点「保存提示词与参考」，再按新写法试写或投放。');
             if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(api, id);
             if (preview) $('dr-rain-preview-box').hidden = true;
@@ -764,7 +773,7 @@ function addEntry() {
     // 扩展列表入口沿用酒馆标题栏和主题，独立配色仅用于打开后的面板与浮标。
     // 不留展开区，点标题行直接开面板。
     box.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open" role="button" tabindex="0">'
-        + '<b>👝 百宝袋</b>'
+        + '<b>🐥 叽叽家族</b>'
         + '<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
     host.appendChild(box);
     const head = document.getElementById('dr-entry-open');
@@ -787,7 +796,9 @@ export async function mountPanel() {
     if (!panel || !ball) throw Error('面板结构缺失');
 
     try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (_) { prefs = {}; }
-    theme = prefs.theme === 'night' ? 'night' : 'day';
+    themeMode = ['day', 'night'].includes(prefs.theme) ? prefs.theme : 'auto';
+    colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (colorScheme?.addEventListener) on(colorScheme, 'change', applyTheme);
     poolCategory = ['plot', 'emotion', 'nsfw', 'all'].indexOf(prefs.poolCategory) >= 0 ? prefs.poolCategory : 'plot';
 
     relayUI = createRelayUI({
@@ -798,6 +809,7 @@ export async function mountPanel() {
         isDisposed: () => disposed,
     });
 
+    tavernUI = createTavernUI({ panel, app, on, msg, refresh });
     chatUI = createChatUI({ $, on, app, msg, saveFields, recordEdit, getChat: () => currentChat });
     bind();
     addEntry();

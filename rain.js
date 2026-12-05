@@ -140,9 +140,9 @@ export function rainDue(s, ms) {
 }
 
 async function generateRainBatch(s, ms, job, previous) {
-    if (!s.rainMode) throw Error('请先切到剧情现写');
+    if (!s.rainMode) throw Error('请先切到捣蛋叽');
     if (!previous && job.kind !== 'rain-preview' && s.rainPending) throw Error('已有一组待投纸条');
-    if (H.ctx().mainApi !== 'openai') throw Error('剧情现写需要酒馆使用对话补全接口');
+    if (H.ctx().mainApi !== 'openai') throw Error('捣蛋叽需要酒馆使用对话补全接口');
     const o = rainOptions(s);
     const story = rainStory(ms, o.floors);
     if (!story.recent) throw Error('本局还没有可读的剧情正文');

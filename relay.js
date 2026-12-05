@@ -1,4 +1,5 @@
 import { ctx, cut } from './host.js';
+import { requestTavern } from './tavern-models.js';
 import { t } from './text.js';
 
 const BACKEND_GENERATE = '/api/backends/chat-completions/generate';
@@ -59,7 +60,7 @@ function parseChoice(data, allowPartial) {
     const message = (choice && choice.message) || {};
     const finishReason = String((choice && choice.finish_reason) || '');
     const truncated = finishReason === 'length';
-    if (truncated && !allowPartial) throw Error('百宝袋输出被截断，请调整模型或提示词');
+    if (truncated && !allowPartial) throw Error('叽叽家族输出被截断，请调整模型或提示词');
     let content = message.content;
     if (Array.isArray(content)) content = content.filter(x => x && x.type === 'text').map(x => x.text).join('\n');
     if (typeof content === 'string' && content.trim()) {
@@ -75,7 +76,7 @@ function parseChoice(data, allowPartial) {
     if (finishReason) detail.push('finish_reason=' + finishReason);
     const keys = Object.keys(message).filter(k => message[k] != null && message[k] !== '');
     if (keys.length) detail.push('返回字段=' + keys.join('/'));
-    throw Error('百宝袋 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
+    throw Error('叽叽家族 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
 }
 
 async function readError(res) {
@@ -104,7 +105,7 @@ async function callBackend(conn, payload, signal) {
 
 export async function callModel(conn, prompt, body, options) {
     options = options || {};
-    if (!conn || !conn.url || !conn.model) throw Error(options.missing || '中转站地址或模型未配置');
+    if (!conn?.tavern && (!conn?.url || !conn.model)) throw Error(options.missing || '中转站地址或模型未配置');
     const payload = {
         model: conn.model,
         messages: [{ role: 'system', content: prompt }, { role: 'user', content: body }],
@@ -121,9 +122,17 @@ export async function callModel(conn, prompt, body, options) {
     let timer;
     const limit = Math.max(1, Number(options.timeout || 45) * 1000);
     const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => { ctrl.abort(); reject(Error('百宝袋 API 超时，本轮保留有效旧指令或正常继续')); }, limit);
+        timer = setTimeout(() => { ctrl.abort(); reject(Error('叽叽家族 API 超时，本轮保留有效旧指令或正常继续')); }, limit);
     });
     const work = (async () => {
+        if (conn.tavern) {
+            const { data, api } = await requestTavern(conn.tavern, payload, ctrl.signal);
+            const choice = data?.choices?.[0];
+            if (choice?.message) return { ...parseChoice(data, options.allowPartial), via: 'tavern' };
+            const content = ctx().extractMessageFromData?.(data, api) || choice?.text;
+            const finish_reason = choice?.finish_reason || (data?.stop_reason === 'max_tokens' ? 'length' : data?.stop_reason);
+            return { ...parseChoice({ choices: [{ message: { content }, finish_reason }] }, options.allowPartial), via: 'tavern' };
+        }
         let via = 'direct';
         let data;
         if (directAvailable(conn.url)) {

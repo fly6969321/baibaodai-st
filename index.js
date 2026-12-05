@@ -233,8 +233,8 @@ async function start() {
     app.sendDingChat = (message, chatId) => sendDingChat(message, chatId, () => !!active && !active.ended);
     window.__baobaodaiApp = app;
     globalThis.baobaodaiGenerationInterceptor = generationInterceptor;
-    try { register(); } catch (e) { H.toast('error', '百宝袋接入酒馆事件失败：' + (e.message || e)); return; }
-    try { await mountPanel(); } catch (e) { H.toast('error', '百宝袋面板未能挂载：' + (e.message || e)); }
+    try { register(); } catch (e) { H.toast('error', '叽叽家族接入酒馆事件失败：' + (e.message || e)); return; }
+    try { await mountPanel(); } catch (e) { H.toast('error', '叽叽家族面板未能挂载：' + (e.message || e)); }
     remember(true);
     reboot();
 }

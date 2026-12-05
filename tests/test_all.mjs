@@ -126,7 +126,7 @@ async function runTurn(env, type, opts) {
     T.ok('酒馆扩展区入口已加', !!document.getElementById('dr-entry-open'));
     T.ok('入口用酒馆标准标题栏结构（跟随主题样式）', !!document.querySelector('.dr-entry .inline-drawer-toggle.inline-drawer-header'));
     T.ok('入口带酒馆的折叠图标', !!document.querySelector('.dr-entry .inline-drawer-icon'));
-    T.ok('入口标题是加粗的扩展名', /百宝袋/.test(document.querySelector('.dr-entry b').textContent));
+    T.ok('入口标题是加粗的扩展名', /叽叽家族/.test(document.querySelector('.dr-entry b').textContent));
     T.eq('入口没有多余的按钮（只剩标题行）', document.querySelectorAll('.dr-entry button, .dr-entry input').length, 0);
     T.eq('入口没有可展开的内容区', document.querySelectorAll('.dr-entry .inline-drawer-content').length, 0);
     document.getElementById('dr-panel').classList.remove('show');
@@ -443,10 +443,10 @@ async function runTurn(env, type, opts) {
     T.ok('旧聊天的变量原样保留', /A 聊天的纸条/.test((metaA.variables || {}).director_chime_context || ''));
 }
 
-// ── 18. 场外小叮当 ────────────────────────────────────────────
+// ── 18. 弹幕叽 ────────────────────────────────────────────
 {
     const env = await boot({ plan: { reply: '【派人】让老周把口信送到。\n【顺场】维持现状。\n【收线】雨夜的伞。\n【本轮重点】先别转场。' } });
-    T.group('场外小叮当');
+    T.group('弹幕叽');
     const r = await env.engine.app.runCoordinator('让冷板凳的老周重新出场');
     T.ok('调度成功', r.ok, r.reason);
     T.ok('调度写进 director_coord_context', /老周/.test(vars(env).director_coord_context || ''));
@@ -613,4 +613,4 @@ function emptyPoolState(extra) {
 
 }
 
-process.exit(T.report('百宝袋酒馆版 · 回归测试') ? 1 : 0);
+process.exit(T.report('叽叽家族酒馆版 · 回归测试') ? 1 : 0);

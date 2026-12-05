@@ -15,7 +15,7 @@ export async function ask(job, kind, prompt, body, options) {
             maxTokens: options.maxTokens || (kind === 'coord' ? 1200 : 1800),
             temperature: (kind === 'chime' || kind === 'rain') ? 0.95 : 0.6,
             allowPartial: options.allowPartial,
-            missing: kind === 'rain' ? '请在剧情现写页配置写手模型和中转地址' : kind === 'chat' ? '请先配置小叮当的聊天模型' : kind === 'coord' ? '场外小叮当 API 地址或模型未配置' : '创意空投机 API 地址或模型未配置',
+            missing: kind === 'rain' ? '请在捣蛋叽页配置写手模型和中转地址' : kind === 'chat' ? '请先配置弹幕叽的聊天模型' : kind === 'coord' ? '弹幕叽 API 地址或模型未配置' : '空投叽 API 地址或模型未配置',
         }),
         job.cancelPromise,
     ]);

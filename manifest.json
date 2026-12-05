@@ -1,10 +1,10 @@
 {
-  "display_name": "👝 百宝袋",
+  "display_name": "叽叽家族",
   "loading_order": 100,
   "js": "index.js",
   "generate_interceptor": "baobaodaiGenerationInterceptor",
   "css": "style.css",
   "author": "fly6969321",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "homePage": "https://github.com/fly6969321/baibaodai-st"
 }

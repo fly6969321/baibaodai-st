@@ -436,4 +436,4 @@ for (const text of ['', '...', '<!--只有注释-->', '<img src="only-an-image.p
 }
 
 if (BUS.lastError) T.ok('事件监听器没有隐藏异常', false, BUS.lastError.stack);
-process.exitCode = T.report('百宝袋 · SillyTavern 1.19 生成生命周期回归') ? 1 : 0;
+process.exitCode = T.report('叽叽家族 · SillyTavern 1.19 生成生命周期回归') ? 1 : 0;

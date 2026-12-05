@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config, usesPool, loadCfg, apiConfig, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays, setConfigHooks, getDefaultPrompts, faultText } from './config.js';
+import { config, usesPool, loadCfg, apiConfig, configured, bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays, setConfigHooks, getDefaultPrompts, faultText } from './config.js';
 import {
     jobs, epoch, bumpEpoch, readState, change, guard, startJob, stop, cancelAll, notify, busy,
     archiveActive, localEdit, lifecycle, setDiagnostic, getDiagnostic, syncVars, CHIME_VAR, COORD_VAR,
@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.7.3';
+export const VERSION = '0.8.0';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -26,7 +26,7 @@ function parseCards(raw, s, fromReasoning) {
         // 推理字段里常混着思考过程，把 JSON 块剥出来再试一次
         const start = fromReasoning ? text.indexOf('{') : -1, end = fromReasoning ? text.lastIndexOf('}') : -1;
         if (start >= 0 && end > start) { try { data = JSON.parse(text.slice(start, end + 1)); } catch (_) {} }
-        if (!data) throw Error('创意空投机响应不是有效剧情 JSON，未投放');
+        if (!data) throw Error('空投叽响应不是有效剧情 JSON，未投放');
     }
     if (!data || typeof data.intervene !== 'boolean' || !Array.isArray(data.cards)) throw Error('剧情 JSON 结构不完整，未投放');
     if (!data.intervene) return { cards: [], reason: H.safeText(data.reason || '当前场景无需介入', 240) };
@@ -44,8 +44,8 @@ function parseCards(raw, s, fromReasoning) {
 }
 
 async function draw(s, round, ms, job, preview) {
-    if (s.rainMode && !preview) throw Error('请切回创意空投机再盲投');
-    if (!preview && (!config.chimeEnabled || s.paused)) throw Error('创意空投机已关闭或暂停；可以试生成但不投放');
+    if (s.rainMode && !preview) throw Error('请切回空投叽再盲投');
+    if (!preview && (!config.chimeEnabled || s.paused)) throw Error('空投叽已关闭或暂停；可以试生成但不投放');
     if (usesPool(s)) return drawPool(s, round, ms, job, preview);
     let body = await buildContext(job, ms, s);
     body += '\n\n请生成 ' + config.chimeCandidates + ' 条不同方向的候选；无法贴合时返回不介入。';
@@ -66,16 +66,16 @@ async function draw(s, round, ms, job, preview) {
 }
 
 async function coordinator(s, round, ms, job, extra) {
-    if (!config.coordEnabled) throw Error('场外小叮当已关闭');
+    if (!config.coordEnabled) throw Error('弹幕叽已关闭');
     let body = await buildContext(job, ms, s);
     const usedExtra = extra === undefined ? s.coordExtra : extra;
     if (usedExtra) body = '【用户一次性补充｜优先处理，不覆盖角色事实】\n' + H.cut(usedExtra, 2000) + '\n\n' + body;
     const reply = await ask(job, 'coord', config.coordPreset, body, {});
     let text = H.safeText(reply.content, 1200);
-    if (!text) throw Error('场外小叮当返回空内容');
+    if (!text) throw Error('弹幕叽返回空内容');
     if (Array.from(text).length > 350) text = Array.from(text).slice(0, 349).join('') + '…';
     await change(next => {
-        if (next.revision !== s.revision || next.chatCue?.id !== s.chatCue?.id) throw Error('场外小叮当期间状态已变化，未覆盖新状态');
+        if (next.revision !== s.revision || next.chatCue?.id !== s.chatCue?.id) throw Error('弹幕叽期间状态已变化，未覆盖新状态');
         next.coordText = text; next.coordAt = round;
         next.chatCue = null;
         if (next.coordExtra === usedExtra) next.coordExtra = '';
@@ -162,7 +162,7 @@ export function prepare(event) {
             j = await startJob('prepare', event.generationId);
             if (String(j.chatId) !== String(event.chatId)) { stop(j); return; }
             const timeout = new Promise((_, reject) => {
-                timer = setTimeout(() => { stop(j); reject(Error('百宝袋准备超时，主回复正常继续')); }, config.prepareTimeout * 1000);
+                timer = setTimeout(() => { stop(j); reject(Error('叽叽家族准备超时，主回复正常继续')); }, config.prepareTimeout * 1000);
             });
             return await Promise.race([pipeline(event, j), timeout, j.cancelPromise]);
         } catch (e) { setDiagnostic(e.message || e); }
@@ -191,7 +191,7 @@ async function manual(kind, fn) {
         if (bootPromise) await bootPromise;
         loadCfg(); j = await startJob(kind);
         const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => { stop(j); reject(Error('百宝袋任务超时')); }, config.prepareTimeout * 1000);
+            timer = setTimeout(() => { stop(j); reject(Error('叽叽家族任务超时')); }, config.prepareTimeout * 1000);
         });
         return await Promise.race([(async () => {
             const check = checkChannels();
@@ -225,7 +225,7 @@ function checkChannels(generationType) {
     const chime = judge(CHIME_VAR, config.chimeEnabled && !readState().rainMode), coord = judge(COORD_VAR, config.coordEnabled);
     const notes = [chime.note, coord.note].filter(Boolean);
     const conn = apiConfig('chime');
-    const route = conn.url && !directAvailable(conn.url) ? '请求经酒馆后端转发' : '请求优先直连，被拦则自动转发';
+    const route = conn.tavern ? '使用酒馆连接' : conn.url && !directAvailable(conn.url) ? '请求经酒馆后端转发' : '请求优先直连，被拦则自动转发';
     const name = H.presetName();
     return {
         ok: chime.ok && coord.ok, chime: chime.live, coord: coord.live,
@@ -323,7 +323,7 @@ export const app = {
         if (job) { stop(job); notify(); }
     },
     withdrawRain: expected => localEdit(s => { s.rainPending = null; s.rainError = ''; }, expected),
-    saveCfg, saveRelay, selectRelay, removeRelay, repairRelays,
+    bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays,
     getDefaultPrompts,
     setTone: text => localEdit(s => { s.tone = H.cut(text, 4000); }),
     setCoordExtra: text => localEdit(s => { s.coordExtra = H.cut(text, 4000); }),
@@ -345,8 +345,8 @@ export const app = {
         try { await localEdit(() => {}); } catch (_) {}
         const r = checkChannels();
         return Object.assign({}, r, {
-            chimeConfigured: !!(apiConfig('chime').url && apiConfig('chime').model),
-            coordConfigured: !!(apiConfig('coord').url && apiConfig('coord').model),
+            chimeConfigured: configured(apiConfig('chime')),
+            coordConfigured: configured(apiConfig('coord')),
         });
     },
     cancel: () => { cancelAll(); notify(); },

@@ -1,3 +1,4 @@
+import { tavernConnection, tavernChoices } from './tavern-models.js';
 import { readRawCfg, writeRawCfg, cut, clone } from './host.js';
 import { relayBase, clearDirectCache } from './relay.js';
 import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT } from './prompts.js';
@@ -14,6 +15,7 @@ export const DEFAULTS = {
     coordPreset: COORD_PROMPT,
     eyeApiUrl: '', eyeApiKey: '', eyeModel: 'deepseek-chat',
     coordApiUrl: '', coordApiKey: '', coordModel: '', coordUseEye: true,
+    tavernBindings: {},
     rainUseEye: true, rainRelayId: '', rainModel: '', rainPrompt: RAIN_PROMPT, rainReference: '',
     chatUseCoord: true, chatApiUrl: '', chatApiKey: '', chatModel: '',
 };
@@ -40,7 +42,8 @@ export function normalizeCfg(raw) {
     c.rainPrompt = String(c.rainPrompt || '').trim() || RAIN_PROMPT;
     c.rainReference = String(c.rainReference || '').trim();
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
-    c.coordPreset = String(String(c.coordPreset || '').trim() && c.coordPreset !== LEGACY_COORD_PROMPT ? c.coordPreset : COORD_PROMPT);
+    const oldCoordinatorPrompts = [LEGACY_COORD_PROMPT, COORD_PROMPT.replace('弹幕叽', '场外小叮当')];
+    if (!String(c.coordPreset || '').trim() || oldCoordinatorPrompts.includes(c.coordPreset)) c.coordPreset = COORD_PROMPT;
     ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.poolPrompt = cut(String(c.poolPrompt || '').trim() && c.poolPrompt !== LEGACY_POOL_PROMPT ? c.poolPrompt : POOL_PROMPT, 4000);
     c.poolTotalCount = int(c.poolTotalCount, 200, 1, 600);
@@ -61,11 +64,11 @@ export function normalizeRelays(c) {
         c.relayProfiles = [];
         c.eyeRelayId = ''; c.coordRelayId = '';
         if (c.eyeApiUrl || c.eyeApiKey) {
-            c.relayProfiles.push({ id: 'legacy-eye', name: '原创意空投机中转', url: c.eyeApiUrl, key: c.eyeApiKey, model: c.eyeModel });
+            c.relayProfiles.push({ id: 'legacy-eye', name: '原空投叽中转', url: c.eyeApiUrl, key: c.eyeApiKey, model: c.eyeModel });
             c.eyeRelayId = 'legacy-eye';
         }
         if (c.coordApiUrl || c.coordApiKey) {
-            c.relayProfiles.push({ id: 'legacy-coord', name: '原场外小叮当中转', url: c.coordApiUrl, key: c.coordApiKey, model: c.coordModel });
+            c.relayProfiles.push({ id: 'legacy-coord', name: '原弹幕叽中转', url: c.coordApiUrl, key: c.coordApiKey, model: c.coordModel });
             c.coordRelayId = 'legacy-coord';
             if (c.coordApiUrl) c.coordUseEye = false;
         }
@@ -99,6 +102,9 @@ export function loadCfg() { config = readCfg(); return config; }
 
 export function apiConfig(kind, source) {
     const c = source || config;
+    const timeout = (kind === 'coord' || kind === 'chat') ? c.coordTimeout : c.chimeTimeout;
+    if (c.tavernBindings?.[kind]) return tavernConnection(c.tavernBindings[kind], timeout);
+    if (kind === 'coord' && c.coordUseEye && c.tavernBindings?.chime) return { ...apiConfig('chime', c), timeout };
     if (kind === 'rain') {
         if (c.rainUseEye !== false) return apiConfig('chime', c);
         return { url: c.rainApiUrl, key: c.rainApiKey, model: c.rainModel, timeout: c.chimeTimeout };
@@ -120,6 +126,14 @@ export function apiConfig(kind, source) {
         };
     }
     return { url: c.eyeApiUrl, key: c.eyeApiKey, model: c.eyeModel, timeout: c.chimeTimeout };
+}
+
+export function configured(conn) { return conn.tavern ? conn.available : !!(conn.url && conn.model); }
+
+export function bindTavern(kind, key) {
+    if (!['chime', 'coord', 'rain', 'chat'].includes(kind)) throw Error('未知模块');
+    if (key && !tavernChoices().some(choice => choice.key === key)) throw Error('酒馆模型列表已变化，请重新选择');
+    return commitCfg(next => { next.tavernBindings = { ...next.tavernBindings, [kind]: key }; });
 }
 
 function relayKind(kind) {
@@ -160,7 +174,7 @@ export function saveCfg(patch) {
             if (!(urlKey in patch) && !(keyKey in patch)) return;
             let p = next.relayProfiles.find(x => x.id === next[prefix + 'RelayId']);
             if (!p) {
-                p = { id: newRelayId(), name: { eye: '创意空投机中转', coord: '场外小叮当中转', rain: '剧情现写中转' }[prefix], url: '', key: '', model: '' };
+                p = { id: newRelayId(), name: { eye: '空投叽中转', coord: '弹幕叽中转', rain: '捣蛋叽中转' }[prefix], url: '', key: '', model: '' };
                 next.relayProfiles.push(p); next[prefix + 'RelayId'] = p.id;
             }
             if (urlKey in patch && String(patch[urlKey]).trim() !== p.url && p.key && !(keyKey in patch)) throw Error('更换地址时必须明确填写密钥（允许留空），不会把旧站密钥自动带到新站');

@@ -1,7 +1,7 @@
 import * as H from './host.js';
 import { guard } from './state.js';
 
-const SKIP_LORE = /🎬小风铃|🎬统筹|🎬创意空投机|🎬场外小叮当/;
+const SKIP_LORE = /🎬小风铃|🎬统筹|🎬创意空投机|🎬场外小叮当|🎬空投叽|🎬弹幕叽/;
 const TOTAL_LIMIT = 20000, ENTRY_LIMIT = 4000;
 const TRUNCATED = '\n…（本条已截断）';
 

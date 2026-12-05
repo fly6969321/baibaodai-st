@@ -250,4 +250,4 @@ for (const switchBack of [false, true]) {
 }
 window.__baobaodaiApp = originalApp;
 
-process.exit(T.report('百宝袋 · 面板投送状态回归') ? 1 : 0);
+process.exit(T.report('叽叽家族 · 面板投送状态回归') ? 1 : 0);

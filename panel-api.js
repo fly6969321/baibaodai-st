@@ -1,3 +1,5 @@
+import { apiConfig, configured } from './config.js';
+
 export function createRelayUI(S) {
     const { $, t, panel, on, app, msg, act } = S;
 
@@ -77,7 +79,7 @@ export function createRelayUI(S) {
         const prefix = relayPrefix(kind), p = (c.relayProfiles || []).find(x => x.id === id);
         clearRelayDirty(kind);
         relayEditors[kind] = { id: id || '', revision: c.relayRevision, keep: !!isDraft, lastURL: p ? p.url : '' };
-        $('dr-' + prefix + '-relay-name').value = p ? p.name : kind === 'rain' ? '剧情现写中转' : '';
+        $('dr-' + prefix + '-relay-name').value = p ? p.name : kind === 'rain' ? '捣蛋叽中转' : '';
         $('dr-' + prefix + '-url').value = p ? p.url : '';
         $('dr-' + prefix + '-key').value = p ? p.key : '';
         $(modelIds(kind).field).value = id === c[prefix + 'RelayId'] ? c[prefix + 'Model'] || '' : p ? p.model : '';
@@ -103,8 +105,8 @@ export function createRelayUI(S) {
                 $('dr-rain-independent').hidden = reuse;
                 $('dr-rain-models-fetch').hidden = reuse;
                 $('dr-rain-inherited').hidden = !reuse;
-                const eye = c.relayProfiles.find(profile => profile.id === c.eyeRelayId);
-                $('dr-rain-inherited').textContent = eye && c.eyeModel ? eye.name + ' · ' + c.eyeModel : '空投还没有配置模型，可以取消勾选，在这里设置写手。';
+                const eye = apiConfig('chime', c);
+                $('dr-rain-inherited').textContent = configured(eye) ? '空投叽 · ' + eye.model : '空投还没有配置模型，可以取消勾选，在这里设置写手。';
                 if (!relayEditors[kind].id) $('dr-rain-name-field').hidden = reuse;
             }
             ['dr-' + prefix + '-relay-name', 'dr-' + prefix + '-url', 'dr-' + prefix + '-key', modelIds(kind).field, modelIds(kind).select]

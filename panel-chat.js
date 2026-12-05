@@ -1,3 +1,4 @@
+import { apiConfig } from './config.js';
 import { formatReply } from './chat-format.js';
 
 export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit }) {
@@ -6,7 +7,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
 
     function bubble(who, text, receipt) {
         const row = document.createElement('article'), label = document.createElement('small');
-        label.textContent = who === 'user' ? '你' : '小叮当';
+        label.textContent = who === 'user' ? '你' : '弹幕叽';
         row.dataset.speaker = who;
         label.className = 'dr-chat-speaker';
         row.append(label);
@@ -34,7 +35,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
             modelRequest++; $('dr-chat-model-list').replaceChildren(); $('dr-chat-model-list').hidden = true;
         }
         $('dr-chat-open').disabled = !r.chatId;
-        $('dr-chat-model-name').textContent = (r.cfg.chatUseCoord ? (r.cfg.coordUseEye ? r.cfg.eyeModel : r.cfg.coordModel) : r.cfg.chatModel) || '待选择聊天模型';
+        $('dr-chat-model-name').textContent = apiConfig('chat', r.cfg).model || '待选择聊天模型';
         $('dr-chat-connection').hidden = $('dr-chat-reuse').checked;
         $('dr-chat-send').disabled = !r.cfg.coordEnabled || !r.chatId || !!sending;
         if (!dialog.open) return;
@@ -56,7 +57,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
             } else log.scrollTop = (follow || (sending && turns.length === sending.priorCount)) ? log.scrollHeight : previousTop;
             shownTurns = turns.length;
         }
-        if (!r.cfg.coordEnabled) msg('dr-chat-status', '请先启用场外小叮当', 'warn');
+        if (!r.cfg.coordEnabled) msg('dr-chat-status', '请先启用弹幕叽', 'warn');
     }
 
     on($('dr-chat-open'), 'click', () => {
@@ -105,7 +106,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         if (sending || !input.value.trim() || !getChat()) return;
         const request = { chatId: getChat(), text: input.value.trim(), priorCount: app().snapshot().state.dingTurns?.length || 0 };
         sending = request; input.value = ''; resizeInput();
-        render(app().snapshot()); msg('dr-chat-status', '小叮当正在回复…');
+        render(app().snapshot()); msg('dr-chat-status', '弹幕叽正在回复…');
         try {
             await app().sendDingChat(request.text, request.chatId);
             if (sending === request) msg('dr-chat-status', '');

@@ -1,19 +1,19 @@
-<button type="button" id="dr-ball" data-dr-i18n-title="repair.attr.0" data-dr-i18n-aria-label="repair.attr.0">🎬</button>
+<button type="button" id="dr-ball" data-dr-i18n-title="repair.attr.0" data-dr-i18n-aria-label="repair.attr.0"><span class="dr-bird" aria-hidden="true"><i></i></span></button>
 <div id="dr-panel" data-theme="day" role="dialog" data-dr-i18n-aria-label="repair.attr.0">
   <div id="dr-panel-head">
-    <span id="dr-head-l">
+    <div id="dr-head-l"><span class="dr-bird" aria-hidden="true"><i></i></span>
       <div id="dr-head-t"><span data-dr-i18n="plugin.name"></span> <small id="dr-head-v"></small></div>
-    </span>
+    </div>
     <span class="dr-head-r">
       <button type="button" class="dr-iconbtn" id="dr-ball-toggle" data-dr-i18n-title="repair.attr.1">📌</button>
-      <button type="button" class="dr-iconbtn" id="dr-theme" data-dr-i18n-title="repair.attr.2">🌙</button>
+      <button type="button" class="dr-iconbtn" id="dr-theme" aria-label="切换配色">☾</button>
       <button type="button" class="dr-iconbtn" id="dr-close" data-dr-i18n-title="repair.attr.3">✕</button>
     </span>
   </div>
   <div id="dr-tabs">
-    <button type="button" class="dr-tab on" data-page="chime"><span data-dr-i18n="repair.label.2"></span></button>
-    <button type="button" class="dr-tab" data-page="rain">剧情现写</button>
-    <button type="button" class="dr-tab" data-page="coord"><span data-dr-i18n="repair.label.3"></span></button>
+    <button type="button" class="dr-tab on" data-page="chime"><span class="dr-bird" aria-hidden="true"><i></i></span><span data-dr-i18n="repair.label.2"></span></button>
+    <button type="button" class="dr-tab" data-page="rain"><span class="dr-bird" aria-hidden="true"><i></i></span><span>捣蛋叽</span></button>
+    <button type="button" class="dr-tab" data-page="coord"><span class="dr-bird" aria-hidden="true"><i></i></span><span data-dr-i18n="repair.label.3"></span></button>
   </div>
   <div id="dr-panel-body">
     <div class="dr-page on" id="dr-page-chime">
@@ -72,7 +72,7 @@
       <h5 data-fold="channel"><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
     <div class="dr-page" id="dr-page-rain">
       <section class="dr-rain-cover">
-        <h3>剧情现写</h3><p>每组掷一个标签，写 1–5 张纸条供主 RP 选用。重 roll 时重新掷骰、现写。</p>
+        <h3>捣蛋叽</h3><p>每组掷一个标签，写 1–5 张纸条供主 RP 选用。重 roll 时重新掷骰、现写。</p>
         <div id="dr-rain-roll" role="status" hidden></div>
         <div id="dr-rain-model"></div>
         <div class="dr-rain-cover-foot"><button class="dr-btn" type="button" id="dr-rain-preview">试写（不投）</button>
@@ -168,7 +168,7 @@
     <div class="dr-page" id="dr-page-coord">
       <section class="dr-pane" id="dr-coord-controls"><h5 data-dr-i18n="layout.coord"></h5>
         <div class="dr-row">
-          <button type="button" class="dr-btn pri" id="dr-chat-open">和小叮当聊聊</button>
+          <button type="button" class="dr-btn pri" id="dr-chat-open">和弹幕叽聊聊</button>
           <button type="button" class="dr-btn" id="dr-coord-run"><span data-dr-i18n="repair.label.45"></span></button>
           <label class="dr-sw"><input type="checkbox" id="dr-coord-on"> <span data-dr-i18n="repair.label.5"></span></label>
         </div>
@@ -205,8 +205,8 @@
   </div>
 <dialog id="dr-chat-dialog" aria-labelledby="dr-chat-title">
   <header class="dr-chat-head">
-    <span class="dr-bell-seal" aria-hidden="true"><i></i></span>
-    <div class="dr-chat-name"><strong id="dr-chat-title">场外小叮当</strong>
+    <span class="dr-bird" aria-hidden="true"><i></i></span>
+    <div class="dr-chat-name"><strong id="dr-chat-title">弹幕叽</strong>
       <button type="button" id="dr-chat-settings-toggle" aria-label="聊天模型" aria-controls="dr-chat-settings" aria-expanded="false"><span id="dr-chat-model-name"></span><span class="dr-chat-chevron" aria-hidden="true"></span></button>
     </div>
     <button type="button" id="dr-chat-close" aria-label="关闭私聊">×</button>
@@ -222,10 +222,10 @@
     <button class="dr-btn sm" type="button" id="dr-chat-settings-save">保存聊天模型</button>
     <div class="dr-msg" id="dr-chat-config-msg" role="status"></div>
   </section>
-  <div id="dr-chat-empty"><span class="dr-bell-seal" aria-hidden="true"><i></i></span><strong>想聊聊刚才那一幕？</strong><p>也可以直接告诉我，下一幕怎么走。</p></div>
+  <div id="dr-chat-empty"><span class="dr-bird" aria-hidden="true"><i></i></span><strong>想聊聊刚才那一幕？</strong><p>也可以直接告诉我，下一幕怎么走。</p></div>
   <div id="dr-chat-log" role="log" aria-label="本局私聊记录"></div>
   <div id="dr-chat-status" class="dr-msg" role="status"></div>
-  <form id="dr-chat-form"><textarea id="dr-chat-input" aria-label="发给小叮当" placeholder="和小叮当说点什么…" rows="1" maxlength="8000"></textarea><button type="submit" id="dr-chat-send" aria-label="发送" title="发送"><span aria-hidden="true">↑</span></button></form>
+  <form id="dr-chat-form"><textarea id="dr-chat-input" aria-label="发给弹幕叽" placeholder="和弹幕叽说点什么…" rows="1" maxlength="8000"></textarea><button type="submit" id="dr-chat-send" aria-label="发送" title="发送"><span aria-hidden="true">↑</span></button></form>
 </dialog>
 <dialog id="dr-realign-dialog" aria-modal="true" aria-labelledby="dr-realign-title" aria-describedby="dr-realign-counts dr-realign-description"><h3 id="dr-realign-title" data-dr-i18n="pool.realignTitle"></h3><p id="dr-realign-counts"></p><p id="dr-realign-description" data-dr-i18n="pool.realignPrompt"></p><div class="dr-reset-actions"><button type="button" class="dr-btn" id="dr-realign-cancel" data-dr-i18n="pool.realignCancel" autofocus=""></button><button type="button" class="dr-btn pri" id="dr-realign-accept" data-dr-i18n="pool.realignAccept"></button></div></dialog>
 <dialog id="dr-reset-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dr-reset-title" aria-describedby="dr-reset-description"><h3 id="dr-reset-title" data-dr-i18n="pool.resetTitle"></h3><p id="dr-reset-description" data-dr-i18n="pool.resetPrompt"></p><div class="dr-reset-actions"><button type="button" class="dr-btn" id="dr-reset-cancel" data-dr-i18n="pool.resetCancel" autofocus=""></button><button type="button" class="dr-btn danger" id="dr-reset-accept" data-dr-i18n="pool.resetAccept"></button></div></dialog></div>

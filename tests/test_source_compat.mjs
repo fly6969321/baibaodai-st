@@ -130,4 +130,4 @@ await test('筛选角色绑定与关键词相关的世界书条目', async () =>
     }
 });
 
-process.exitCode = T.report('百宝袋 · 来源校验与角色世界书') ? 1 : 0;
+process.exitCode = T.report('叽叽家族 · 来源校验与角色世界书') ? 1 : 0;

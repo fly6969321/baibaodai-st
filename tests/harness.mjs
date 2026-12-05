@@ -48,8 +48,8 @@ export function botMsg(text, name) { return { name: name || 'Char', is_user: fal
 export function hiddenMsg(text) { return { name: 'Char', is_user: false, is_system: true, mes: text, send_date: Date.now() }; }
 
 export const BOTH_ENTRIES = [
-    { name: '创意空投机 · 系统变量', content: '{{getvar::director_chime_context}}' },
-    { name: '场外小叮当 · 系统变量', content: '{{getvar::director_coord_context}}' },
+    { name: '空投叽 · 系统变量', content: '{{getvar::director_chime_context}}' },
+    { name: '弹幕叽 · 系统变量', content: '{{getvar::director_coord_context}}' },
 ];
 
 // 仿酒馆 oai_settings：条目定义在 prompts，启用状态在全局排序表 character_id=100001

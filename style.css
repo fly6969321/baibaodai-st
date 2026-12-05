@@ -21,9 +21,9 @@
 #dr-panel .dr-delivery-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 #dr-panel .dr-delivery-head h5,#dr-panel #dr-draw-categories h5{font-size:12.5px;font-weight:600;margin:0}
 #dr-panel .dr-delivery-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
-#dr-panel .dr-delivery-actions .dr-btn{width:100%;min-width:0;min-height:42px;height:100%;padding:7px 2px;font-size:12px;font-weight:400;line-height:1.35;background:#fff;color:#202024;border:1px solid var(--dr-action-line);overflow-wrap:anywhere}
-#dr-panel .dr-delivery-actions .dr-btn:active,#dr-panel .dr-delivery-actions .dr-btn.dr-feedback{background:#3b6fd9;color:#fff;border-color:#3b6fd9;opacity:1}
-#dr-panel .dr-delivery-actions .dr-btn:focus-visible{outline:2px solid #3b6fd9;outline-offset:2px}
+#dr-panel .dr-delivery-actions .dr-btn{width:100%;min-width:0;min-height:42px;height:100%;padding:7px 2px;font-size:12px;font-weight:400;line-height:1.35;background:var(--dr-btn);color:var(--dr-fg);border:1px solid var(--dr-action-line);overflow-wrap:anywhere}
+#dr-panel .dr-delivery-actions .dr-btn:active,#dr-panel .dr-delivery-actions .dr-btn.dr-feedback{background:var(--dr-accent);color:var(--dr-accent-fg);border-color:var(--dr-accent);opacity:1}
+#dr-panel .dr-delivery-actions .dr-btn:focus-visible{outline:2px solid var(--dr-accent);outline-offset:2px}
 #dr-panel #dr-draw-categories{margin-top:10px;padding-top:10px;border-top:1px solid var(--dr-line)}
 #dr-panel .dr-category-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
 #dr-panel .dr-category-options .dr-sw{min-height:36px;margin:0;gap:5px}
@@ -51,46 +51,27 @@
 @media(prefers-reduced-motion:reduce){#dr-panel #dr-delivery-toggle::before,#dr-panel #dr-delivery-toggle span,#dr-panel .dr-inventory-chevron{transition:none}}
 #dr-panel h5[data-fold="ear"]{margin-top:18px}#dr-panel .dr-build-actions{display:flex;flex-wrap:nowrap;gap:6px}#dr-panel .dr-build-actions .dr-btn{min-width:0;padding:7px 9px}
 #dr-panel .dr-build-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}#dr-panel .dr-build-actions .dr-btn{padding:7px 1px;font-size:11.5px;overflow-wrap:anywhere}#dr-panel .dr-api-row{display:flex;gap:5px;align-items:center}#dr-panel .dr-api-row select{flex:1 1 auto;min-width:0;width:0}#dr-panel .dr-api-icon{flex:0 0 30px;width:30px;height:30px;padding:0;border-radius:7px;font-size:15px}#dr-panel [hidden]{display:none!important}
-/* 百宝袋独立配色，仅由面板的日夜按钮切换。 */
+/* Family palette. The floating button and all dialogs inherit the same tokens. */
 #dr-ball, #dr-panel {
-  --dr-bg: #1c1e24;
-  --dr-bg2: #23262e;
-  --dr-fg: #e6e6ea;
-  --dr-fg2: #a9abb3;
-  --dr-line: rgba(255, 255, 255, 0.10);
-  --dr-field: rgba(0, 0, 0, 0.30);
-  --dr-field-line: rgba(255, 255, 255, 0.14);
-  --dr-accent: #8ab4f8;
-  --dr-accent-fg: #0f1a2e;
-  --dr-accent-soft: rgba(138, 180, 248, 0.14);
-  --dr-btn: #2b2f3a;
-  --dr-action-line: #ccc;
-  --dr-ok: #6ec577;
-  --dr-err: #e07a72;
-  --dr-warn: #d8b24a;
-  --dr-dim: #8a8d95;
-  --dr-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
-  font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
-  color-scheme: only dark;
+  --dr-bg: #282630; --dr-bg2: #322f3a; --dr-field: #292731; --dr-btn: #393641;
+  --dr-fg: #eee7e0; --dr-fg2: #d0c5c9; --dr-dim: #b4a9b2;
+  --dr-line: #4d4754; --dr-field-line: #645a68; --dr-action-line: #655b69;
+  --dr-accent: #dfacc0; --dr-accent-fg: #382431; --dr-accent-soft: #493844;
+  --dr-gold: #e7c489; --dr-mint: #a5c9ba; --dr-cover: #38343d; --dr-cloud: #453844;
+  --dr-ok: #a8cfb3; --dr-err: #f1a6a6; --dr-warn: #e7c489;
+  --dr-shadow: 0 16px 52px #17131b70, 0 2px 6px #20192232;
+  font-family: "Nunito", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color-scheme: dark;
 }
 #dr-ball[data-theme="day"], #dr-panel[data-theme="day"] {
-  --dr-bg: #fbfaf6;
-  --dr-bg2: #f2f0ea;
-  --dr-fg: #2a2a2e;
-  --dr-fg2: #6b6b72;
-  --dr-line: rgba(0, 0, 0, 0.10);
-  --dr-field: #ffffff;
-  --dr-field-line: rgba(0, 0, 0, 0.16);
-  --dr-accent: #3b6fd9;
-  --dr-accent-fg: #ffffff;
-  --dr-accent-soft: rgba(59, 111, 217, 0.10);
-  --dr-btn: #ffffff;
-  --dr-ok: #2f8f4e;
-  --dr-err: #c9433a;
-  --dr-warn: #a8780f;
-  --dr-dim: #8a8a90;
-  --dr-shadow: 0 10px 34px rgba(0, 0, 0, 0.18);
-  color-scheme: only light;
+  --dr-bg: #f7f2e9; --dr-bg2: #fffaf2; --dr-field: #fffcf6; --dr-btn: #f8f1e8;
+  --dr-fg: #3d353e; --dr-fg2: #5e5360; --dr-dim: #716572;
+  --dr-line: #dbd0c7; --dr-field-line: #c8b9b9; --dr-action-line: #c9bcb9;
+  --dr-accent: #87465e; --dr-accent-fg: #fff9f2; --dr-accent-soft: #f3e0e3;
+  --dr-gold: #825820; --dr-mint: #416752; --dr-cover: #f8ecdd; --dr-cloud: #f1e0da;
+  --dr-ok: #38654c; --dr-err: #963d44; --dr-warn: #785410;
+  --dr-shadow: 0 16px 48px #4e384124, 0 2px 6px #4b384119;
+  color-scheme: light;
 }
 /* 酒馆会对所有文字、表单与滚动条应用主题，局部覆盖这些宿主规则。 */
 #dr-ball, #dr-panel, #dr-panel * {
@@ -390,16 +371,12 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 
 /* The backstage conversation uses a paper reading surface and a dark theatre header. */
 #dr-panel #dr-chat-dialog {
-  --paper: #fcfaf4; --ink: #233b37; --detail: #506b63; --line: #d6dfd5;
-  --mine: #e2eee5; --field: #fffefa; --accent: #28675b; --gold: #e7c58d;
+  --paper: var(--dr-bg2); --ink: var(--dr-fg); --detail: var(--dr-fg2); --line: var(--dr-line);
+  --mine: var(--dr-accent-soft); --field: var(--dr-field); --accent: var(--dr-accent); --gold: var(--dr-gold);
   position: fixed; inset: 0; margin: auto; width: min(550px, calc(100vw - 26px)); height: min(720px, calc(100dvh - 34px));
   max-width: 100vw; max-height: 100dvh; padding: 0; box-sizing: border-box; overflow: hidden;
   border: 1px solid var(--line); border-radius: 21px; background: var(--paper); color: var(--ink);
   box-shadow: 0 22px 70px #071b2055; font: inherit;
-}
-#dr-panel[data-theme=night] #dr-chat-dialog {
-  --paper: #182723; --ink: #ecede3; --detail: #a2bab0; --line: #374c42;
-  --mine: #2c453d; --field: #1e302a; --accent: #a2d9bf; --gold: #d8af77;
 }
 #dr-chat-dialog[open] { display: flex; flex-direction: column; }
 #dr-chat-dialog [hidden] { display: none !important; }
@@ -414,19 +391,6 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   background: repeating-radial-gradient(ellipse at 105% -70%, transparent 0 19px, #e7c58d22 20px 21px, transparent 22px 35px);
   mask-image: linear-gradient(to right, transparent, #000 40%);
 }
-#dr-chat-dialog .dr-bell-seal {
-  width: 40px; height: 43px; flex: none; display: grid; place-items: center; position: relative;
-  border: 1px solid #e7c58d88; border-radius: 15px 15px 9px 9px; background: #fff6da0a; color: #f1d599;
-}
-#dr-chat-dialog .dr-bell-seal i {
-  display: block; position: relative; width: 16px; height: 15px; border: 1.7px solid currentColor;
-  border-radius: 10px 10px 3px 3px; transform: rotate(-12deg); box-sizing: border-box;
-}
-#dr-chat-dialog .dr-bell-seal i::before, #dr-chat-dialog .dr-bell-seal i::after {
-  content: ''; position: absolute; left: 50%; transform: translateX(-50%); background: currentColor;
-}
-#dr-chat-dialog .dr-bell-seal i::before { top: -5px; width: 3px; height: 3px; border-radius: 50%; }
-#dr-chat-dialog .dr-bell-seal i::after { bottom: -6px; width: 6px; height: 3px; border-radius: 0 0 5px 5px; }
 #dr-chat-dialog .dr-chat-name { flex: 1; min-width: 0; }
 #dr-chat-title { display: block; font: 650 21px/1.35 "Songti SC","Noto Serif CJK SC",serif; letter-spacing: .06em; color: #fff9ea; }
 #dr-chat-settings-toggle, #dr-chat-close, #dr-chat-send {
@@ -442,7 +406,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-chat-close { flex: none; width: 36px; height: 36px; line-height: 1; border: 1px solid #e1eddf60; color: #fffae9; background: #143b3433; border-radius: 50%; font-size: 23px; }
 #dr-chat-settings { flex: 0 1 auto; padding: 12px 20px; max-height: 46%; overflow: auto; border-bottom: 1px solid var(--line); background: var(--field); }
 #dr-chat-empty { margin: auto; padding: 30px 12px; text-align: center; }
-#dr-chat-empty .dr-bell-seal { margin: 0 auto 14px; color: var(--accent); background: var(--mine); border-color: var(--line); }
+#dr-chat-empty .dr-bird { display: block; margin: 0 auto 16px; }
 #dr-chat-empty strong { color: var(--ink); font-size: 17px; }
 #dr-chat-empty p { margin: 7px 0 0; font-size: 13px; color: var(--detail); }
 #dr-chat-log { flex: 1; min-height: 0; padding: 16px 22px 4px; overflow: auto; overscroll-behavior: contain; }
@@ -473,7 +437,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   box-sizing: border-box; flex: 1; margin: 0; min-width: 0; min-height: 36px; max-height: 105px; padding: 7px 10px;
   background: transparent; border: 0; border-radius: 14px; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.45; outline: 0; resize: none; box-shadow: none;
 }
-#dr-chat-form #dr-chat-send { display: grid; place-items: center; flex: none; width: 39px; height: 39px; padding: 0; border: 0; border-radius: 50%; background: #28675b; color: #fff9e8; font-size: 23px; line-height: 1; }
+#dr-chat-form #dr-chat-send { display: grid; place-items: center; flex: none; width: 39px; height: 39px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--dr-accent-fg); font-size: 23px; line-height: 1; }
 #dr-chat-send:disabled { opacity: .5; }
 #dr-chat-dialog button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 @media (max-width: 540px) {
@@ -483,7 +447,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   #dr-chat-form { margin: 6px 10px max(8px, env(safe-area-inset-bottom)); }
 }
 
-/* 剧情现写 */
+/* 捣蛋叽 */
 #dr-panel .dr-rain-cover {
   position: relative; isolation: isolate; overflow: hidden; padding: 18px 20px;
   color: #f7f5e9; background: linear-gradient(112deg, #173e43, #22595b 72%, #39716e);
@@ -539,3 +503,64 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-rain-history summary, .dr-rain-format summary { cursor: pointer; }
 #dr-rain-history p, #dr-rain-preview-text, #dr-panel #dr-rain-format { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 #dr-panel #dr-rain-format { padding: 9px; font-size: 12px; background: var(--dr-bg); border-radius: 7px; }
+
+/* Chick marks scale from the tab icons to the launcher without loading a font or image. */
+.dr-bird {
+  --plume: #efd398; --rim: #976f48; --cheek: #e7a596; --face: #59434a;
+  display: inline-block; flex: none; position: relative; width: 1.2em; height: 1em;
+  font-size: 28px; border: 1px solid var(--rim); border-radius: 51% 53% 44% 45%;
+  background:
+    radial-gradient(circle at 34% 46%, var(--face) 0 5%, transparent 6.5%),
+    radial-gradient(circle at 67% 46%, var(--face) 0 5%, transparent 6.5%),
+    radial-gradient(ellipse at 21% 64%, var(--cheek) 0 9%, transparent 11%),
+    radial-gradient(ellipse at 80% 64%, var(--cheek) 0 9%, transparent 11%), var(--plume);
+}
+.dr-bird::before { content: ''; position: absolute; left: 39%; top: -17%; width: 23%; height: 22%; background: var(--plume); border: 1px solid var(--rim); border-bottom: 0; border-radius: 80% 10% 40% 10%; transform: rotate(-16deg); }
+.dr-bird i { position: absolute; left: 43%; top: 54%; width: 16%; height: 11%; background: #98613d; border-radius: 42% 42% 70% 70%; }
+#dr-panel .dr-tab[data-page=rain] .dr-bird { --plume: #dbb9c7; --rim: #997487; --cheek: #d5979e; transform: rotate(-6deg); }
+#dr-panel .dr-tab[data-page=coord] .dr-bird, #dr-chat-dialog .dr-bird { --plume: #b9cdbc; --rim: #758c7c; --cheek: #dca89d; }
+#dr-panel { width: 492px; border-radius: 22px; }
+#dr-ball { border-radius: 17px; background: var(--dr-bg2); opacity: 1; box-shadow: var(--dr-shadow); }
+#dr-head-l { display: flex; align-items: center; gap: 11px; }
+#dr-panel-head { padding: 14px 16px 12px; background: var(--dr-bg2); }
+#dr-head-t { font-size: 18px; letter-spacing: .045em; color: var(--dr-fg); }
+#dr-head-t small { font-size: 10px; letter-spacing: .01em; }
+#dr-panel .dr-iconbtn { width: 31px; height: 31px; font-size: 15px; border-radius: 11px; }
+#dr-tabs { padding: 11px 13px 2px; gap: 6px; }
+#dr-panel .dr-tab { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 40px; border-radius: 14px; border-color: var(--dr-line); background: var(--dr-bg2); }
+#dr-panel .dr-tab .dr-bird { font-size: 16px; }
+#dr-panel .dr-tab.on, #dr-panel[data-theme] .dr-tab.on[data-page=rain] { color: var(--dr-accent); background: var(--dr-accent-soft); border-color: var(--dr-accent); }
+#dr-panel-body { padding: 10px 13px 14px; }
+#dr-panel .dr-pane { border-radius: 15px; padding: 13px; }
+#dr-panel .dr-pane h5, #dr-panel .dr-delivery-head h5 { font-size: 14px; }
+#dr-panel .dr-field > span, #dr-panel .dr-note, #dr-rain-independent .dr-field > label { font-size: 12px; }
+#dr-delivery-pane, #dr-coord-controls, #dr-panel .dr-rain-cover, #dr-chat-dialog .dr-chat-head {
+  color: var(--dr-fg); background-color: var(--dr-cover);
+  background-image: radial-gradient(ellipse 40px 28px at 95% 0%, var(--dr-cloud) 93%, transparent 98%),
+    radial-gradient(ellipse 35px 21px at 88% -2%, var(--dr-cloud) 93%, transparent 98%);
+}
+#dr-panel .dr-rain-cover { border: 1px solid var(--dr-line); border-radius: 16px; padding: 15px 17px; }
+#dr-panel .dr-rain-cover::after, #dr-chat-dialog .dr-chat-head::after { content: none; }
+#dr-panel .dr-rain-cover h3 { font-family: inherit; font-size: 21px; line-height: 1.45; font-weight: 700; }
+#dr-rain-model { color: var(--dr-dim); }
+#dr-rain-roll { color: var(--dr-accent); }
+#dr-panel #dr-rain-write { background: var(--dr-accent); color: var(--dr-accent-fg); border-color: var(--dr-accent); }
+#dr-panel :is(#dr-rain-preview,#dr-rain-stop) { background: var(--dr-field); color: var(--dr-fg2); border-color: var(--dr-field-line); }
+#dr-panel[data-theme] #dr-rain-tags button[aria-pressed=true] { color: var(--dr-accent); background: var(--dr-accent-soft); border-color: var(--dr-accent); }
+#dr-panel .dr-rain-slip { border-inline-start: 3px solid var(--dr-mint); }
+#dr-panel .dr-model-source { padding-bottom: 10px; border-bottom: 1px solid var(--dr-line); margin-bottom: 10px; }
+#dr-panel .dr-model-source > span { color: var(--dr-fg); font-weight: 600; }
+#dr-chat-dialog .dr-chat-head { border-bottom: 1px solid var(--line); }
+#dr-chat-dialog .dr-chat-name strong, #dr-chat-dialog #dr-chat-close { color: var(--ink); }
+#dr-chat-dialog #dr-chat-close { background: var(--field); border-color: var(--line); }
+#dr-chat-dialog #dr-chat-settings-toggle { color: var(--detail); }
+#dr-chat-empty .dr-bird { font-size: 42px; }
+#dr-chat-dialog .dr-chat-head .dr-bird { font-size: 31px; }
+@media (max-width: 720px) {
+  #dr-panel { width: calc(100vw - 16px); max-width: calc(100vw - 16px); left: 8px !important;
+    top: max(calc(var(--tavo-inset-top-bar, 0px) + 52px), env(safe-area-inset-top)) !important;
+    max-height: calc(100dvh - var(--tavo-inset-top-bar, 0px) - var(--tavo-inset-bottom-input, 0px) - 76px - env(safe-area-inset-bottom)); }
+  #dr-panel-head { padding: 11px 12px; } #dr-tabs { padding: 8px 9px 0; gap: 4px; }
+  #dr-panel-body { padding: 8px 9px 12px; } #dr-panel .dr-tab { gap: 5px; }
+  #dr-panel .dr-pane { padding: 11px; } #dr-head-t { font-size: 16px; }
+}

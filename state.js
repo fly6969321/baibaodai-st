@@ -183,14 +183,14 @@ export function chimeText(s) {
 }
 
 export function poolPrompt(cards, faded = false) {
-    let header = '【幕后创意空投机｜候选事件，尚未发生】\n以下是可选叙事建议，不是既定事实。不要展示幕后调度；不得替用户决定行动、发言或心理。尊重角色设定、已有事实及用户当轮选择。每轮至多择一自然承接，允许全部暂缓；不得强行把多个事件同时落实。';
+    let header = '【幕后空投叽｜候选事件，尚未发生】\n以下是可选叙事建议，不是既定事实。不要展示幕后调度；不得替用户决定行动、发言或心理。尊重角色设定、已有事实及用户当轮选择。每轮至多择一自然承接，允许全部暂缓；不得强行把多个事件同时落实。';
     if (faded) header += '\n这组建议已降为低优先级；是否发生只以聊天正文为准，未发生的不得当作回忆。';
     return header + '\n' + cards.map((c, i) => (i + 1) + '. ' + (c.title && c.title !== c.hook ? H.safeText(c.title, 50) + '：' : '') + H.safeText(c.hook, 600)).join('\n');
 }
 
 export function coordText(s) {
     if (!config.coordEnabled || s.chatCue || !s.coordText) return '';
-    return '【幕后场外小叮当｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText, 1200);
+    return '【幕后弹幕叽｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText, 1200);
 }
 
 // 值没变不写，免得每次刷新都触发一次聊天存盘
@@ -248,7 +248,7 @@ export async function startJob(kind, generationId) {
     const key = H.chatKey(); if (!key) throw Error('当前没有可用聊天');
     if (savingCount()) throw Error('接口设置正在保存，请稍后再试');
     if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key)
-        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('百宝袋正在处理，请稍后再试');
+        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('叽叽家族正在处理，请稍后再试');
     const controller = new AbortController();
     const j = {
         connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
@@ -263,7 +263,7 @@ export async function startJob(kind, generationId) {
 export function stop(job) {
     job.cancelled = true;
     try { job.controller.abort(); } catch (_) {}
-    if (job.rejectCancel) job.rejectCancel(Error('百宝袋任务已取消，旧结果不会投放'));
+    if (job.rejectCancel) job.rejectCancel(Error('叽叽家族任务已取消，旧结果不会投放'));
 }
 
 export function cancelAll() { jobs.forEach(stop); }

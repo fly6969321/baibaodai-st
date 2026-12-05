@@ -351,4 +351,4 @@ await test('现写面板的保存按钮各自生效，标签支持表单添加�
     await until(() => app.snapshot().cfg.rainReference === '参考票根上的号码。');
     assert.equal(state().rainOptions.floors, 7);
 });
-console.log(suites.length + ' 组剧情现写测试通过');
+console.log(suites.length + ' 组捣蛋叽测试通过');

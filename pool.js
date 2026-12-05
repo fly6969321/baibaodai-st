@@ -1,5 +1,5 @@
 import * as H from './host.js';
-import { config, usesPool, loadCfg, apiConfig } from './config.js';
+import { config, usesPool, loadCfg, apiConfig, configured } from './config.js';
 import {
     jobs, epoch, readState, change, guard, scope, startJob, stop, cancelAll, notify,
     poolOf, poolPrompt, newPool, releasePool, consumePool, archiveActive, localEdit, setDiagnostic, getDiagnostic,
@@ -69,7 +69,7 @@ export async function buildPool(options) {
             || (options.expectedEpoch != null && options.expectedEpoch !== j.epoch)) throw Error('聊天已切换，未在新聊天启动付费建池');
         j.deadline = Date.now() + (config.poolTimeout + 30) * 1000;
         const categories = poolCategories(config); if (!categories.length) throw Error('至少启用一个分类');
-        const conn = apiConfig('chime'); if (!conn.url || !conn.model) throw Error('请先配置并保存创意空投机 API 地址和模型');
+        const conn = apiConfig('chime'); if (!configured(conn)) throw Error('请先配置并保存空投叽 API 地址和模型');
         const ms = H.messages();
         await validatePoolSource(j, ms, undefined, true);
         const source = await openingSource(j, ms), previous = poolOf(readState());
@@ -219,7 +219,7 @@ export async function realignPoolSource(options = {}) {
     try {
         const key = H.chatKey(), j = { chatId: key, epoch, deadline: Date.now() + 10000 };
         await guard(j);
-        if (Array.from(jobs).some(job => !job.cancelled)) throw Error('百宝袋正在处理，请稍后再试');
+        if (Array.from(jobs).some(job => !job.cancelled)) throw Error('叽叽家族正在处理，请稍后再试');
         const s = readState(), p = poolOf(s), ms = H.messages();
         if (String(p.owner) !== String(key) || !p.source || !p.cards.length) throw Error('仅可沿用当前聊天已有的卡池');
         const fresh = await openingSource(j, ms), compared = comparePoolSources(p.source, fresh, ms);
