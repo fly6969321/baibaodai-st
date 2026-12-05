@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { setupDom, createContext } from './harness.mjs';
 import { normalizeCfg, apiConfig, configured, bindTavern } from '../config.js';
-import { tavernChoices } from '../tavern-models.js';
-import { callModel } from '../relay.js';
+import { tavernSites, bindingParts, bindModel, hostModelOptions } from '../tavern-models.js';
+import { callModel, listModels } from '../relay.js';
 
 setupDom();
 const { ctx } = createContext();
@@ -21,14 +21,16 @@ ctx.ChatCompletionService = {
 let profiles = [{ id: 'separate', name: '幕后专用', model: 'commentary', api: 'custom' }];
 ctx.ConnectionManagerRequestService = {
     getSupportedProfiles: () => profiles,
-    async sendRequest(id, messages, maxTokens, options) { calls.push({ id, messages, maxTokens, options }); return output; },
+    async sendRequest(id, messages, maxTokens, options, overrides) { calls.push({ id, messages, maxTokens, options, overrides }); return output; },
 };
 ctx.extractMessageFromData = d => d.content?.[0]?.text;
 globalThis.fetch = () => assert.fail('酒馆模型不应该使用插件中转');
-const choices = tavernChoices();
+const choices = tavernSites();
 assert.ok(choices.some(v => v.key === 'current'));
+assert.deepEqual(hostModelOptions('current'), ['writer','main']);
 assert.ok(choices.some(v => v.key === 'profile:separate'));
-const writer = choices.find(v => v.name === 'writer').key;
+const writer = bindModel('current', 'writer');
+assert.equal(writer, 'model:["custom","writer"]');
 const cfg = normalizeCfg({ eyeApiUrl: 'https://old-relay.test/v1', eyeModel: 'legacy',
     tavernBindings: { chime: 'current', rain: writer, chat: 'profile:separate' } });
 const send = kind => callModel(apiConfig(kind, cfg), '写作要求', '本局正文', { maxTokens: 72, timeout: 2 });
@@ -42,6 +44,52 @@ output = { content: [{ type: 'text', text: '原生回复' }], stop_reason: 'max_
 await assert.rejects(send('chat'), /截断/);
 const partial = await callModel(apiConfig('chat', cfg), '', '', { allowPartial: true });
 assert.equal(partial.content, '原生回复'); assert.equal(partial.truncated, true);
+// A saved site's list and generation must both use its own route and key, even when it is inactive.
+ctx.CONNECT_API_MAP = { custom: { selected: 'openai', source: 'custom' }, vllm: { selected: 'textgenerationwebui', type: 'vllm' } };
+Object.assign(profiles[0], { 'api-url': 'https://other.example/v1', 'secret-id': 'other-key' });
+profiles.push({ id: 'local-text', api: 'vllm', name: '本地', 'api-url': 'http://host.example:8000', 'secret-id': 'text-key' });
+Object.assign(ctx.chatCompletionSettings, { custom_url: 'https://current.example/v1', custom_include_headers: 'X-Test: demo' });
+let query, listResponse = { data: [{ id: 'unlisted' }, { id: 'other' }, { id: 'other' }] };
+globalThis.fetch = async (url, opts) => {
+    query = { url, body: JSON.parse(opts.body), headers: opts.headers };
+    return Response.json(listResponse);
+};
+const chosen = bindModel('profile:separate', 'unlisted');
+assert.deepEqual(bindingParts(chosen), { site: 'profile:separate', model: 'unlisted' });
+assert.deepEqual((await listModels({ tavern: chosen })).models, ['other','unlisted']);
+assert.equal(query.url, '/api/backends/chat-completions/status');
+assert.deepEqual(query.body, { chat_completion_source:'custom', custom_url:'https://other.example/v1', secret_id:'other-key' });
+await listModels({ tavern: 'current' });
+assert.equal(query.body.custom_url, 'https://current.example/v1');
+assert.equal(query.body.custom_include_headers, 'X-Test: demo'); assert.ok(!query.body.secret_id);
+await listModels({ tavern: 'profile:local-text' });
+assert.equal(query.url, '/api/backends/text-completions/status');
+assert.equal(query.body.api_server, 'http://host.example:8000'); assert.equal(query.body.secret_id, 'text-key');
+output = { choices: [{ message: { content: '收到' }, finish_reason: 'stop' }] };
+for (const kind of ['chime','rain','coord','chat']) {
+    const key = bindModel('profile:separate', '独立-' + kind);
+    await bindTavern(kind, key);
+    assert.equal(apiConfig(kind, ctx.extensionSettings.baobaodai).model, '独立-' + kind);
+}
+for (const kind of ['chime','rain','coord','chat']) {
+    await callModel(apiConfig(kind, ctx.extensionSettings.baobaodai), '要求','正文');
+    assert.equal(calls.at(-1).id,'separate'); assert.equal(calls.at(-1).overrides.model, '独立-' + kind);
+}
+const inactive = bindModel('profile:local-text','small');
+await callModel(apiConfig('rain', { ...cfg, tavernBindings:{rain:inactive} }), '', '');
+assert.equal(calls.at(-1).overrides.model,'small');
+assert.equal(ctx.getChatCompletionModel(),'main'); assert.equal(profiles[0].model,'commentary');
+ctx.mainApi = 'textgenerationwebui'; ctx.textCompletionSettings = { type:'vllm', vllm_model:'text-main' };
+ctx.getTextGenServer = () => 'http://text.example/v1';
+ctx.TextCompletionService = { async processRequest(payload) { calls.push({payload}); return output; } };
+const liveText = bindModel('current', 'text-plugin');
+await listModels({tavern: liveText}); assert.equal(query.url, '/api/backends/text-completions/status');
+await callModel(apiConfig('coord', { ...cfg, tavernBindings:{coord:liveText} }), '', '');
+assert.equal(calls.at(-1).payload.model,'text-plugin');
+assert.equal(calls.at(-1).payload.api_server,'http://text.example/v1');
+ctx.mainApi = 'openai';
+listResponse = { error: true, data: [] };
+await assert.rejects(listModels({ tavern: chosen }), /手动/);
 profiles = []; const before = calls.length;
 assert.equal(configured(apiConfig('chat', cfg)), false); await assert.rejects(send('chat'), /配置不可用/);
 ctx.chatCompletionSettings.chat_completion_source = 'claude'; await assert.rejects(send('rain'), /重新选择/);

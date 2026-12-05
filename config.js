@@ -1,4 +1,4 @@
-import { tavernConnection, tavernChoices } from './tavern-models.js';
+import { tavernConnection } from './tavern-models.js';
 import { readRawCfg, writeRawCfg, cut, clone } from './host.js';
 import { relayBase, clearDirectCache } from './relay.js';
 import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT } from './prompts.js';
@@ -137,7 +137,7 @@ export function configured(conn) { return conn.tavern ? conn.available : !!(conn
 
 export function bindTavern(kind, key) {
     if (!['chime', 'coord', 'rain', 'chat'].includes(kind)) throw Error('未知模块');
-    if (key && !tavernChoices().some(choice => choice.key === key)) throw Error('酒馆模型列表已变化，请重新选择');
+    if (key && !tavernConnection(key).available) throw Error('酒馆站点已变化，请重新选择');
     return commitCfg(next => { next.tavernBindings = { ...next.tavernBindings, [kind]: key }; });
 }
 

@@ -46,7 +46,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
 
     function resizeInput() {
         input.style.height = 'auto';
-        input.style.height = Math.min(105, Math.max(36, input.scrollHeight)) + 'px';
+        input.style.height = Math.min(105, Math.max(32, input.scrollHeight)) + 'px';
     }
     on(input, 'input', resizeInput);
     let shownTurns = -1;

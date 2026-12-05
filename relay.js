@@ -1,5 +1,5 @@
 import { ctx, cut } from './host.js';
-import { requestTavern } from './tavern-models.js';
+import { bindingParts, modelListRequest, requestTavern, tavernConnection } from './tavern-models.js';
 import { t } from './text.js';
 
 const BACKEND_GENERATE = '/api/backends/chat-completions/generate';
@@ -170,8 +170,17 @@ function normalizeModels(data) {
     return ids;
 }
 
+async function listTavernModels(site, signal) {
+    const { route, body } = await modelListRequest(site);
+    const response = await fetch(route, { method: 'POST', headers: ctx().getRequestHeaders(), cache: 'no-store', body: JSON.stringify(body), signal });
+    if (!response.ok) throw Error('站点模型列表 HTTP ' + response.status + '，可重试或手动填写模型 ID');
+    const result = await response.json();
+    if (result?.error) throw Error('站点未返回可用模型，可重试或手动填写模型 ID');
+    return normalizeModels(result);
+}
+
 export async function listModels(conn, signal) {
-    if (!conn || !conn.url) throw Error('请先填写中转站地址；独立接口不会借用另一接口的密钥');
+    if (!conn?.tavern && !conn?.url) throw Error('请先填写中转站地址；独立接口不会借用另一接口的密钥');
     const ctrl = new AbortController();
     const onAbort = () => ctrl.abort();
     if (signal) {
@@ -183,6 +192,10 @@ export async function listModels(conn, signal) {
         timer = setTimeout(() => { ctrl.abort(); reject(Error('拉取模型列表超时，可重试或手动填写模型 ID')); }, 15000);
     });
     const work = (async () => {
+        if (conn.tavern) {
+            if (!tavernConnection(conn.tavern).available) throw Error('所选酒馆站点不可用，请重新选择');
+            return { models: await listTavernModels(bindingParts(conn.tavern).site, ctrl.signal), via: 'tavern' };
+        }
         if (directAvailable(conn.url)) {
             try {
                 const headers = { Accept: 'application/json' };

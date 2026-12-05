@@ -841,7 +841,7 @@ export async function mountPanel() {
         chatUI.close();
         closeResetDialog();
         closeRealignDialog();
-        disposed = true; clearInterval(poll);
+        disposed = true; clearInterval(poll); tavernUI.dispose();
         cleanups.forEach(f => { try { f(); } catch (_) {} });
         cleanups = [];
     };
