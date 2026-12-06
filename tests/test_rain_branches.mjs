@@ -6,7 +6,7 @@ setupDom();
 const env = createContext({ chat: Array.from({ length: 173 }, (_, i) => i % 2 ? userMsg('旧对话') : botMsg('旧回复')) });
 env.ctx.extensionSettings.baobaodai = { chimeEnabled: false, coordEnabled: false, eyeApiUrl: 'https://writer.test/v1', eyeModel: 'writer' };
 let calls = 0;
-const plan = { reply: () => JSON.stringify({ cards: ['候选' + ++calls] }) };
+const plan = { reply: () => JSON.stringify({ cards: ['来信' + ++calls, '旧照片' + calls] }) };
 installFetch(plan);
 const serve = globalThis.fetch;
 globalThis.fetch = (url, opts) => String(url).endsWith('panel.html')
@@ -18,8 +18,10 @@ const { discardedRainIds } = await import('../rain-selection.js');
 await import('../index.js'); await globalThis.__bbdReady; await ready();
 
 const key = app.snapshot().chatId;
-await app.setRainMode(true, key); await app.saveRainOptions({ auto: false, count: 1 }, key);
+await app.setRainMode(true, key); await app.saveRainOptions({ auto: false, count: 2 }, key);
 assert.ok((await app.writeRainNow(key)).ok);
+assert.equal(document.getElementById('dr-rain-delivery').textContent, '待投 2 条');
+assert.equal(document.querySelector('#dr-rain-text .dr-idea-mark'), null);
 const versions = [], ids = [], floor = 174;
 for (let i = 0; i <= 10; i++) {
     const type = i ? 'swipe' : 'normal';
@@ -28,7 +30,8 @@ for (let i = 0; i <= 10; i++) {
     const id = prompt.content.match(/<!--jiji-pick:([\w-]+):N-->/)[1];
     ids.push(id);
     // The third alternative intentionally omits its receipt.
-    const answer = botMsg('信中写的是第 ' + i + ' 个地址。' + (i === 2 ? '' : '\n<!--jiji-pick:' + id + ':1-->'));
+    const choice = i === 8 ? '0' : i === 9 ? '1,2' : '2';
+    const answer = botMsg('信中写的是第 ' + i + ' 个地址。' + (i === 2 ? '' : '\n<!--jiji-pick:' + id + ':' + choice + '-->'));
     versions.push(answer);
     env.ctx.chat[floor] = { ...answer, swipe_id: i, swipes: versions.map(m => m.mes), swipe_info: versions.map(m => ({ send_date: m.send_date })) };
     await env.emitter.emit(TYPES.MESSAGE_RECEIVED, floor, type);
@@ -44,9 +47,16 @@ pick(3);
 await env.emitter.emit(TYPES.MESSAGE_SWIPED, floor);
 await new Promise(r => setTimeout(r, 30));
 assert.equal(readState().rainHistory.length, 11);
-assert.match(document.getElementById('dr-rain-delivery').textContent, /174 楼 · 已选用第 1 条/);
-assert.match(document.getElementById('dr-rain-text').textContent, /候选4/);
-assert.match(document.querySelector('#dr-rain-history summary').textContent, /174 楼 · 已选用/);
+assert.equal(document.getElementById('dr-rain-delivery').textContent, '174 楼');
+const labelsAt = selector => Array.from(document.querySelectorAll(selector + ' .dr-idea-mark'), mark => mark.textContent);
+const floorOnly = '174 楼', used = '174 楼 · 已选用 ✅';
+assert.deepEqual(labelsAt('#dr-rain-text'), [floorOnly, used]);
+assert.match(document.getElementById('dr-rain-text').textContent, /旧照片4 174 楼 · 已选用 ✅/);
+const historyAt = i => '#dr-rain-history [data-id="' + ids[i] + '"]';
+assert.deepEqual(labelsAt(historyAt(3)), [floorOnly, used]);
+assert.deepEqual(labelsAt(historyAt(8)), [floorOnly, floorOnly]);
+assert.deepEqual(labelsAt(historyAt(9)), [used, used]);
+assert.doesNotMatch(document.querySelector(historyAt(3) + ' summary').textContent, /已选用/);
 const before = structuredClone(readState().rainHistory);
 const currentFile = env.ctx.chatId;
 env.ctx.chatId = '单独保存的剧情'; archiveCurrent({ rainHistory: [before[5]] }); env.ctx.chatId = currentFile;

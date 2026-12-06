@@ -478,7 +478,9 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
     assert.equal(historyView.querySelectorAll('details').length, 8);
     historyView.querySelector('button').click();
     assert.equal(historyView.querySelectorAll('details').length, Math.min(16, app.snapshot().records.rainHistory.length));
-    assert.match(historyView.querySelector('[data-id="' + batch.id + '"] .dr-picked').textContent, /退回的家书/);
+    const oldRecord = historyView.querySelector('[data-id="' + batch.id + '"]');
+    assert.equal(oldRecord.querySelector('.dr-picked').textContent, floor + ' 楼 · 已选用 ✅');
+    assert.ok(oldRecord.querySelector('p').textContent.includes(used + ' ' + floor + ' 楼 · 已选用 ✅'));
     plan.reply = JSON.stringify({ cards: [used + '。', '巷口的摊主在收旧报纸'] });
     const dup = await app.writeRainNow(here); assert.equal(dup.ok, false); assert.match(dup.reason, /已选用/);
     assert.ok(!state().rainPending);

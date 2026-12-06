@@ -315,11 +315,22 @@ function rainLines(batch) {
 let rainHistoryLimit = 8;
 
 function rainFloorLabel(batch) {
-    return Number.isInteger(batch?.floor) && batch.floor >= 0 ? batch.floor + ' 楼 · ' : '';
+    return Number.isInteger(batch?.floor) && batch.floor >= 0 ? batch.floor + ' 楼' : '';
 }
 
-function pickedLabel(numbers) {
-    return '已选用第 ' + numbers.join('、') + ' 条';
+function renderRainIdeas(body, batch) {
+    const floor = rainFloorLabel(batch);
+    body.replaceChildren();
+    rainLines(batch).forEach((line, i) => {
+        if (i) body.append('\n\n');
+        body.append(line);
+        const picked = batch.selected?.includes(i + 1);
+        if (!floor && !picked) return;
+        const mark = document.createElement('small');
+        mark.className = picked ? 'dr-idea-mark dr-picked' : 'dr-idea-mark';
+        mark.textContent = picked ? [floor, '已选用 ✅'].filter(Boolean).join(' · ') : floor;
+        body.append(' ', mark);
+    });
 }
 
 function renderRainHistory(history, localHistory) {
@@ -327,28 +338,19 @@ function renderRainHistory(history, localHistory) {
     const visible = history.slice(-rainHistoryLimit).reverse();
     const localIds = new Set(localHistory.map(batch => batch.id));
     const live = activeReports(ctx().chat || [], visible.filter(batch => localIds.has(batch.id) && Array.isArray(batch.selected)));
-    const signature = JSON.stringify([currentCard, currentFile(), history.length, visible.map(batch => [batch.id, batch.selected, live.has(batch.id)])]);
+    const signature = JSON.stringify([currentCard, currentFile(), history.length, visible.map(batch => [batch.id, batch.floor, batch.selected, live.has(batch.id)])]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     const open = new Set(Array.from(host.querySelectorAll('details[open]'), item => item.dataset.id));
     host.replaceChildren();
     for (const batch of visible) {
         const item = document.createElement('details'), title = document.createElement('summary'), body = document.createElement('p');
-        const lines = rainLines(batch);
-        const selected = batch.selected;
         item.dataset.id = batch.id; item.open = open.has(batch.id);
-        const status = !Array.isArray(selected) ? '未回报' : selected.length ? pickedLabel(selected) : '全部暂缓';
-        title.textContent = rainFloorLabel(batch) + status + ' · ' + ([...new Set(rainTags(batch))].join('、') || '纸条')
+        const tags = [...new Set(rainTags(batch))].join('、') || '纸条';
+        title.textContent = [rainFloorLabel(batch), tags].filter(Boolean).join(' · ')
             + (!localIds.has(batch.id) && batch.file ? '（同卡其他聊天）'
-                : Array.isArray(selected) && !live.has(batch.id) ? '（非当前回复）' : '');
-        lines.forEach((line, i) => {
-            if (i) body.append('\n\n');
-            if (selected?.includes(i + 1)) {
-                const mark = document.createElement('span');
-                mark.className = 'dr-picked'; mark.textContent = '✓ 已选用 · ' + line;
-                body.appendChild(mark);
-            } else body.append(line);
-        });
+                : Array.isArray(batch.selected) && !live.has(batch.id) ? '（非当前回复）' : '');
+        renderRainIdeas(body, batch);
         item.append(title, body); host.appendChild(item);
     }
     if (history.length > visible.length) {
@@ -393,16 +395,14 @@ function renderRain(r, changed) {
     if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
     $('dr-rain-result').dataset.id = last?.id || '';
     $('dr-rain-result').hidden = !last;
-    const lines = rainLines(last);
     const roll = $('dr-rain-roll');
     const recent = [...new Set(rainTags(last))].join('、');
     roll.textContent = r.rainRoll ? '正在琢磨 · ' + r.rainRoll.tags.join('、')
         : !o.tagPool.length ? '标签池为空，请先添加一个标签' : '';
     roll.hidden = !roll.textContent;
     $('dr-rain-caption').textContent = recent ? '掷中 · ' + recent : '掷中结果';
-    $('dr-rain-delivery').textContent = s.rainPending ? '待投 ' + lines.length + ' 条'
-        : rainFloorLabel(last) + (last?.selected?.length ? pickedLabel(last.selected) : '已投 ' + lines.length + ' 条');
-    $('dr-rain-text').textContent = lines.map((line, i) => last.selected?.includes(i + 1) ? '✓ 已选用 · ' + line : line).join('\n\n');
+    $('dr-rain-delivery').textContent = s.rainPending ? '待投 ' + rainTexts(last).length + ' 条' : rainFloorLabel(last);
+    renderRainIdeas($('dr-rain-text'), last);
     const channelNote = s.rainMode && isOn('rain', r.cfg) && !r.channels.chime
         ? '投送需在对话补全预设中启用含 {{getvar::director_chime_context}} 的 system 条目。' : '';
     $('dr-rain-error').textContent = [s.rainError, channelNote].filter(Boolean).join(' · ');
