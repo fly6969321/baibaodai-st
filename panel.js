@@ -1,6 +1,8 @@
 import { apiConfig, configured, isOn, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTags, rainTexts } from './rain.js';
 import { t } from './text.js';
+import { activeReports } from './rain-selection.js';
+import { ctx } from './host.js';
 import { createTavernUI } from './panel-tavern.js';
 import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
@@ -308,17 +310,40 @@ function rainLines(batch) {
     return rainTexts(batch).map((text, i) => (i + 1) + '. ' + (tags[i] ? '「' + tags[i] + '」' : '') + text);
 }
 
+let rainHistoryLimit = 8;
+
 function renderRainHistory(history) {
-    const host = $('dr-rain-history'), signature = JSON.stringify(history.map(batch => batch.id));
+    const host = $('dr-rain-history');
+    const visible = history.slice(-rainHistoryLimit).reverse();
+    const live = activeReports(ctx().chat || [], visible.filter(batch => Array.isArray(batch.selected)));
+    const signature = JSON.stringify([history.length, visible.map(batch => [batch.id, batch.selected, live.has(batch.id)])]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
+    const open = new Set(Array.from(host.querySelectorAll('details[open]'), item => item.dataset.id));
     host.replaceChildren();
-    for (const batch of history.slice().reverse()) {
+    for (const batch of visible) {
         const item = document.createElement('details'), title = document.createElement('summary'), body = document.createElement('p');
         const lines = rainLines(batch);
-        title.textContent = ([...new Set(rainTags(batch))].join('、') || '纸条') + ' · ' + lines.length + ' 条';
-        body.textContent = lines.join('\n\n');
+        const selected = batch.selected;
+        item.dataset.id = batch.id; item.open = open.has(batch.id);
+        const status = !Array.isArray(selected) ? '未回报' : selected.length ? '选用 ' + selected.join('、') : '全部暂缓';
+        title.textContent = ([...new Set(rainTags(batch))].join('、') || '纸条') + ' · ' + status
+            + (Array.isArray(selected) && !live.has(batch.id) ? '（非当前回复）' : '');
+        lines.forEach((line, i) => {
+            if (i) body.append('\n\n');
+            if (selected?.includes(i + 1)) {
+                const mark = document.createElement('span');
+                mark.className = 'dr-picked'; mark.textContent = '✓ 已选用 · ' + line;
+                body.appendChild(mark);
+            } else body.append(line);
+        });
         item.append(title, body); host.appendChild(item);
+    }
+    if (history.length > visible.length) {
+        const more = document.createElement('button');
+        more.type = 'button'; more.className = 'dr-btn sm'; more.textContent = '查看更早的投放';
+        more.onclick = () => { rainHistoryLimit += 8; renderRainHistory(app().snapshot().state.rainHistory || []); };
+        host.appendChild(more);
     }
     if (!history.length) host.textContent = '这局还没投过鬼点子。';
 }
@@ -330,7 +355,7 @@ function renderRain(r, changed) {
     if (!switchingMode && page !== 'coord' && (changed || previousMode !== mode) && page !== mode) showPage(mode);
     previousMode = mode;
     if (changed) {
-        managingTags = false; $('dr-rain-newtag').value = ''; $('dr-rain-group').value = '自定义';
+        rainHistoryLimit = 8; managingTags = false; $('dr-rain-newtag').value = ''; $('dr-rain-group').value = '自定义';
         $('dr-rain-preview-box').hidden = true; $('dr-rain-reveal').open = false;
         for (const id of ['dr-rain-msg', 'dr-rain-tag-msg', 'dr-rain-api-msg', 'dr-rain-prompt-msg']) msg(id, '');
     }

@@ -4,6 +4,8 @@ import { ask } from './ask.js';
 import { loreExcerpt } from './context.js';
 import { change, guard, localEdit, epoch, notify, rainTexts, rainBatchCue } from './state.js';
 
+import { selectionFor, adoptedGroups, ideaKey, repeatsUsed } from './rain-selection.js';
+
 export { rainTexts, rainCue } from './state.js';
 
 export const STYLE_GROUPS = {
@@ -164,12 +166,14 @@ async function generateRainBatch(s, ms, job, previous) {
     const characters = await H.characterSections(4, {});
     const lore = await loreExcerpt([story.memory, story.earlier, story.recent].filter(Boolean).join('\n'));
     await guard(job);
+    const history = s.rainHistory || [];
+    const adopted = adoptedGroups(ms.map(m => m.raw), history);
     const input = [
         ['每条纸条的标签（按序）', assignments], ['本次数量', o.count + ' 条'], ['玩家补充口味', o.custom], ['本局基调', H.cut(s.tone, 2000)],
         ['角色设定', characters.map(c => H.cut(c.text, 4500)).join('\n')], ['玩家设定', H.cut(H.personaSection(), 2000)],
         ['场景', H.cut(H.scenarioOverride(), 2000)], ['相关世界书', lore.join('\n')],
         ['剧情总结', story.memory], ['早先楼层小结', story.earlier], ['最近正文', story.recent],
-        ['近期已投纸条（用于避重）', (s.rainHistory || []).slice(-5).flatMap(rainTexts).join('\n')],
+        ['最近已选用的鬼点子（避开相同核心事件，换人、换物或改写措辞也算重复）', adopted.slice(-5).flat().join('\n')],
     ].filter(([, value]) => value).map(([name, value]) => '【' + name + '】\n' + value).join('\n\n');
     const example = JSON.stringify({ cards: Array.from({ length: o.count }, (_, i) => '第' + (i + 1) + '条正文') });
     const instructions = [config.rainPrompt,
@@ -186,11 +190,13 @@ async function generateRainBatch(s, ms, job, previous) {
         throw Error('需要 ' + o.count + ' 条完整纸条，模型返回的格式或数量不符，可重试');
     }
     const cards = raw.map(text => H.safeText(text, 700));
-    const key = text => text.replace(/\s+/g, '');
-    const seen = new Set((s.rainHistory || []).flatMap(rainTexts).map(key));
+    const usedKeys = adopted.flat().map(ideaKey);
+    const seen = new Set(history.slice(-8).flatMap(rainTexts).map(ideaKey));
     for (const text of cards) {
-        if (!text || seen.has(key(text))) throw Error('纸条有空白或重复，可以再掷一次');
-        seen.add(key(text));
+        const key = ideaKey(text);
+        if (repeatsUsed(key, usedKeys)) throw Error('这组和本局已选用的点子重复，已拦下，可以再掷一次');
+        if (!key || seen.has(key)) throw Error('纸条有空白或重复，可以再掷一次');
+        seen.add(key);
     }
     // A swipe can leave the discarded answer (and its summary) in chat until
     // generation starts. Only material preceding the replaced floor is canon.
@@ -218,13 +224,16 @@ export async function rerollRain(s, ms, job, previous) {
     return { mode: 'rain', key: previous.key, batch, ...rainBatchCue(batch) };
 }
 
-export async function consumeRain(cue, chatId, generationEpoch, receipt) {
+export async function consumeRain(cue, chatId, generationEpoch, receipt, message) {
     if (chatId !== H.chatKey() || generationEpoch !== epoch) return;
     await change(s => {
         if (cue.batch ? s.turnDelivery?.key !== cue.key : s.rainPending?.id !== cue.id) return;
         const batch = cue.batch || s.rainPending;
         s.turnDelivery = { ...receipt, tags: rainTags(batch) };
-        s.rainHistory = [...(s.rainHistory || []), batch].slice(-8);
+        const cards = rainTexts(batch);
+        const selected = selectionFor(message, { id: batch.id, cards });
+        const source = { floor: receipt.floor, date: String(message?.send_date ?? ''), selected };
+        s.rainHistory = [...(s.rainHistory || []), { ...batch, cards, ...source }];
         if (!cue.batch) s.rainPending = null;
         s.rainError = '';
     }, { chatId, epoch: generationEpoch, deadline: Date.now() + 10000 });

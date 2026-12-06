@@ -621,11 +621,9 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-rain-reveal summary::-webkit-details-marker { display: none; }
 #dr-rain-caption { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 #dr-rain-delivery { color: var(--dr-fg2); white-space: nowrap; }
-#dr-rain-reveal summary::after {
-  content: ''; width: 6px; height: 6px; margin-inline: 2px; flex: none;
-  border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg);
-}
-#dr-rain-reveal[open] summary::after { transform: rotate(45deg); }
+#dr-rain-reveal .dr-caret::before { content: '▸'; }
+#dr-rain-reveal[open] .dr-caret::before { content: '▾'; }
+#dr-rain-history .dr-picked { color: var(--dr-ink); font-weight: 600; }
 #dr-rain-text { margin: 4px 0 2px; color: var(--dr-fg); font-size: 13px; }
 #dr-panel .dr-rain-cover .dr-lead-actions { margin-top: 7px; }
 #dr-panel h5[data-fold] { display: flex; align-items: center; gap: 8px; min-height: 30px; }
@@ -635,7 +633,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   background: var(--dr-tint); color: var(--dr-ink); border-radius: 9px;
 }
 #dr-panel .dr-fold-icon .dr-glyph { width: 16px; height: 16px; }
-#dr-panel h5[data-fold] .dr-caret { margin-left: auto; color: var(--dr-ink); }
+#dr-panel :is(h5[data-fold], #dr-rain-reveal) .dr-caret { margin-left: auto; font-size: 10px; color: var(--dr-ink); }
 #dr-panel .dr-field > span { margin-bottom: 4px; color: var(--dr-fg2); }
 /* The pool groups stock, draw preferences and paid operations within one panel. */
 #dr-pool-pane > [data-fold=pool] { margin: 0; }

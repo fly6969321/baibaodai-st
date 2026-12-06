@@ -421,4 +421,71 @@ await test('共享条目关闭时跳过自动写手；宏展开后关闭模块�
     assert.deepEqual(sent, [{ role: 'system', content: '保留这段说明。\n' }]);
     assert.equal(state().rainPending.id, pending); assert.ok(!state().rainHistory?.length);
 });
+await test('按实际回复编号记录选用，重刷不串楼，最近八组之外仍能避重', async () => {
+    env.ctx.chatMetadata = {}; env.ctx.chatId = 'idea-selection';
+    await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+    const here = H.chatKey();
+    await app.saveCfg({ rainEnabled: true });
+    await app.setRainMode(true, here); await app.saveRainOptions({ auto: false, count: 2 }, here);
+    env.ctx.chatCompletionSettings = presetWith(BOTH_ENTRIES);
+    const unused = '买菜回来的邻居拎着一串钥匙', used = '退回的家书信封背后盖着明天的邮戳';
+    plan.reply = JSON.stringify({ cards: [unused, used] });
+    assert.ok((await app.writeRainNow(here)).ok);
+    const batch = state().rainPending;
+    const request = await send('她拿起桌上的家书。');
+    assert.ok(request.some(m => m.content.includes('<!--jiji-pick:' + batch.id + ':N-->')));
+    const answer = botMsg('她对着信封上的邮戳看了两遍，日期竟是明天。\n<!--jiji-pick:' + batch.id + ':2-->');
+    env.ctx.chat.push(answer); const floor = env.ctx.chat.length - 1;
+    await env.emitter.emit(TYPES.MESSAGE_RECEIVED, floor, 'normal'); await env.emitter.emit(TYPES.GENERATION_ENDED);
+    assert.deepEqual(state().rainHistory.at(-1).selected, [2]);
+    const archive = state().rainHistory;
+    const { selectionFor, adoptedGroups, ideaKey, repeatsUsed } = await import('../rain-selection.js');
+    const raw = text => ({ ...answer, mes: text });
+    const receipt = n => '<!--jiji-pick:' + batch.id + ':' + n + '-->';
+    assert.deepEqual(selectionFor(raw(receipt('0')), batch), []);
+    assert.deepEqual(selectionFor(raw(receipt('2，1')), batch), [1, 2]);
+    for (const text of ['这轮没回报', receipt('3'), receipt('0,1'), receipt('N'), receipt('1') + '\n' + receipt('2'),
+        '<think>\n' + receipt('1') + '\n</think>', String.fromCharCode(96).repeat(3) + '\n' + receipt('1') + '\n' + String.fromCharCode(96).repeat(3),
+        '<!--jiji-pick:old:1-->']) assert.equal(selectionFor(raw(text), batch), null);
+    assert.deepEqual(adoptedGroups([raw('重刷的回复')], archive), []);
+    assert.deepEqual(adoptedGroups([{ ...answer, is_system: true }], archive), []);
+    assert.deepEqual(adoptedGroups([{ ...answer, is_user: true }], archive), []);
+    assert.deepEqual(adoptedGroups([answer], archive), [[used]]);
+    assert.ok(repeatsUsed(ideaKey('退回的家书信封背后盖着明天的邮戳！'), [ideaKey(used)]));
+    assert.ok(repeatsUsed(ideaKey('那封多次被退回的家书信封背后竟然盖着明天的邮戳'), [ideaKey('这封多次被退回的家书信封背后竟然盖着明天的邮戳')]));
+    // Each ordinary reply gets a fresh batch; only its chosen item reaches the next writer.
+    for (let i = 1; i <= 8; i++) {
+        const pair = ['备用的候选暗号' + i, '主角采用的暗号' + i];
+        plan.reply = JSON.stringify({ cards: pair });
+        assert.ok((await app.writeRainNow(here)).ok);
+        const input = calls.at(-1).body.messages[1].content;
+        assert.ok(!input.includes(unused) && !input.includes('备用的候选暗号'));
+        assert.ok(!input.includes('近期已投纸条'));
+        const recent = input.split('【最近已选用的鬼点子')[1];
+        if (i === 1) assert.ok(recent.includes(used));
+        if (i > 5) assert.ok(!recent.includes(used));
+        if (i > 6) assert.ok(!recent.includes('主角采用的暗号' + (i - 6)));
+        if (i > 1) assert.ok(recent.includes('主角采用的暗号' + (i - 1)));
+        await send('继续第' + i + '次调查。');
+        const next = state().rainPending;
+        env.ctx.chat.push(botMsg('她读完了那行字。\n<!--jiji-pick:' + next.id + ':2-->'));
+        await env.emitter.emit(TYPES.MESSAGE_RECEIVED, env.ctx.chat.length - 1, 'normal');
+        await env.emitter.emit(TYPES.GENERATION_ENDED);
+    }
+    assert.equal(state().rainHistory.length, 9);
+    const historyView = document.getElementById('dr-rain-history');
+    for (let wait = 0; wait < 30 && !historyView.querySelector('button'); wait++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(historyView.querySelectorAll('details').length, 8);
+    historyView.querySelector('button').click();
+    assert.equal(historyView.querySelectorAll('details').length, 9);
+    assert.match(historyView.querySelector('details:last-of-type .dr-picked').textContent, /退回的家书/);
+    plan.reply = JSON.stringify({ cards: [used + '。', '巷口的摊主在收旧报纸'] });
+    const dup = await app.writeRainNow(here); assert.equal(dup.ok, false); assert.match(dup.reason, /已选用/);
+    assert.ok(!state().rainPending);
+    const material = calls.at(-1).body.messages[1].content.split('【最近已选用的鬼点子')[1];
+    assert.ok(!material.includes(used)); assert.ok(!material.includes(unused));
+    env.ctx.chat[floor] = raw('这次她将信交给了邮差。');
+    assert.ok((await app.writeRainNow(here, true)).ok);
+    assert.ok(!calls.at(-1).body.messages[1].content.includes(unused));
+});
 console.log(suites.length + ' 组捣蛋叽测试通过');

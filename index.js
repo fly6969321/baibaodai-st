@@ -2,7 +2,7 @@ import { isOn } from './config.js';
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION, checkChannels } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, COORD_VAR, setDiagnostic, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
+import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { rainCue, consumeRain } from './rain.js';
 
@@ -202,10 +202,12 @@ async function completeGeneration(stopped) {
     if (hasReply && current.injectionText && !verifiedInjection && !current.storySuppressed) {
         setDiagnostic('本轮最终请求没有包含纸条变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
+    const rainReply = current.rain && H.ctx().chat[delivery.floor];
+    const reportSource = rainReply && { mes: rainReply.mes, is_user: rainReply.is_user, is_system: rainReply.is_system, send_date: rainReply.send_date };
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
         receipt: ok ? { ...delivery, mode: 'pool' } : null });
     if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
-        await consumeRain(current.rain, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain' });
+        await consumeRain(current.rain, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain' }, reportSource);
     }
     if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
         await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
@@ -251,6 +253,7 @@ function register() {
     source.on(types.MESSAGE_UPDATED, onEdited);
     source.on(types.MESSAGE_DELETED, onDeleted);
     source.on(types.MESSAGE_SWIPE_DELETED, onDeleted);
+    if (types.MESSAGE_SWIPED) source.on(types.MESSAGE_SWIPED, notify);
     if (types.GROUP_WRAPPER_STARTED) source.on(types.GROUP_WRAPPER_STARTED, () => { groupTurn = { seen: 0 }; });
     if (types.GROUP_WRAPPER_FINISHED) source.on(types.GROUP_WRAPPER_FINISHED, () => { groupTurn = null; });
     source.on(types.CHAT_CHANGED, () => {

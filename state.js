@@ -1,4 +1,5 @@
 import * as H from './host.js';
+import { reportInstruction } from './rain-selection.js';
 import { config, isOn, apiConfig, savingCount } from './config.js';
 
 export const CHIME_VAR = 'director_chime_context';
@@ -176,7 +177,7 @@ export function rainTexts(batch) { return batch?.cards || (batch?.text ? [batch.
 
 export function rainBatchCue(batch) {
     const choices = rainTexts(batch).map((text, i) => (i + 1) + '. ' + text);
-    return { id: batch.id, prompt: '【本轮候选剧情纸条】\n' + choices.join('\n') };
+    return { id: batch.id, prompt: '【本轮候选剧情纸条】\n' + choices.join('\n') + '\n\n' + reportInstruction(batch.id) };
 }
 
 export function rainCue(s) {
