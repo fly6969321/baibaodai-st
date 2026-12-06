@@ -319,17 +319,15 @@ function rainFloorLabel(batch) {
 }
 
 function renderRainIdeas(body, batch) {
-    const floor = rainFloorLabel(batch);
     body.replaceChildren();
     rainLines(batch).forEach((line, i) => {
         if (i) body.append('\n\n');
-        body.append(line);
-        const picked = batch.selected?.includes(i + 1);
-        if (!floor && !picked) return;
+        body.append(line.trimEnd());
+        if (!batch.selected?.includes(i + 1)) return;
         const mark = document.createElement('small');
-        mark.className = picked ? 'dr-idea-mark dr-picked' : 'dr-idea-mark';
-        mark.textContent = picked ? [floor, '已选用 ✅'].filter(Boolean).join(' · ') : floor;
-        body.append(' ', mark);
+        mark.className = 'dr-picked';
+        mark.textContent = '已选用 ✅';
+        body.append('\u00a0', mark);
     });
 }
 

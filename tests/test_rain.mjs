@@ -450,7 +450,7 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
     assert.deepEqual(adoptedGroups([raw('重刷的回复')], archive), []);
     assert.deepEqual(adoptedGroups([{ ...answer, is_system: true }], archive), []);
     assert.deepEqual(adoptedGroups([{ ...answer, is_user: true }], archive), []);
-    assert.deepEqual(adoptedGroups([answer], archive), [[used]]);
+    assert.deepEqual(adoptedGroups([answer], archive), [{ floor: 0, ideas: [used] }]);
     assert.ok(repeatsUsed(ideaKey('退回的家书信封背后盖着明天的邮戳！'), [ideaKey(used)]));
     assert.ok(repeatsUsed(ideaKey('那封多次被退回的家书信封背后竟然盖着明天的邮戳'), [ideaKey('这封多次被退回的家书信封背后竟然盖着明天的邮戳')]));
     // Each ordinary reply gets a fresh batch; only its chosen item reaches the next writer.
@@ -462,7 +462,7 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
         assert.ok(!input.includes(unused) && !input.includes('备用的候选暗号'));
         assert.ok(!input.includes('近期已投纸条'));
         const recent = input.split('【最近已选用的鬼点子')[1];
-        if (i === 1) assert.ok(recent.includes(used));
+        if (i === 1) assert.ok(recent.includes(floor + ' 楼 · ' + used));
         if (i > 5) assert.ok(!recent.includes(used));
         if (i > 6) assert.ok(!recent.includes('主角采用的暗号' + (i - 6)));
         if (i > 1) assert.ok(recent.includes('主角采用的暗号' + (i - 1)));
@@ -479,8 +479,8 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
     historyView.querySelector('button').click();
     assert.equal(historyView.querySelectorAll('details').length, Math.min(16, app.snapshot().records.rainHistory.length));
     const oldRecord = historyView.querySelector('[data-id="' + batch.id + '"]');
-    assert.equal(oldRecord.querySelector('.dr-picked').textContent, floor + ' 楼 · 已选用 ✅');
-    assert.ok(oldRecord.querySelector('p').textContent.includes(used + ' ' + floor + ' 楼 · 已选用 ✅'));
+    assert.equal(oldRecord.querySelector('.dr-picked').textContent, '已选用 ✅');
+    assert.ok(oldRecord.querySelector('p').textContent.includes(used + '\u00a0已选用 ✅'));
     plan.reply = JSON.stringify({ cards: [used + '。', '巷口的摊主在收旧报纸'] });
     const dup = await app.writeRainNow(here); assert.equal(dup.ok, false); assert.match(dup.reason, /已选用/);
     assert.ok(!state().rainPending);

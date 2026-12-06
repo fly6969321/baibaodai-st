@@ -623,8 +623,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-rain-delivery { color: var(--dr-fg2); white-space: nowrap; }
 #dr-rain-reveal .dr-caret::before { content: '▸'; }
 #dr-rain-reveal[open] .dr-caret::before { content: '▾'; }
-#dr-panel .dr-idea-mark { display: inline-block; white-space: nowrap; color: var(--dr-fg2); font-size: .86em; }
-#dr-panel .dr-idea-mark.dr-picked { color: var(--dr-ink); font-weight: 600; }
+#dr-panel .dr-picked { display: inline; white-space: nowrap; color: var(--dr-ink); font-size: .86em; font-weight: 600; }
 #dr-rain-text { margin: 4px 0 2px; color: var(--dr-fg); font-size: 13px; }
 #dr-panel .dr-rain-cover .dr-lead-actions { margin-top: 7px; }
 #dr-panel h5[data-fold] { display: flex; align-items: center; gap: 8px; min-height: 30px; }

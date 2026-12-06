@@ -84,14 +84,16 @@ export function activeReports(messages, records) {
         if (!report) return;
         const record = wanted.get(report.id);
         if (!record || (record.date ? record.date !== String(message.send_date) : floor !== record.floor)) return;
-        if (record.selected?.length === report.numbers.length && record.selected.every((n, i) => n === report.numbers[i])) active.set(record.id, record);
+        if (record.selected?.length === report.numbers.length && record.selected.every((n, i) => n === report.numbers[i])) active.set(record.id, { floor, record });
     });
     return active;
 }
 
 export function adoptedGroups(messages, records) {
     const chosen = (records || []).filter(batch => batch.selected?.length);
-    return [...activeReports(messages, chosen).values()].map(batch => batch.selected.map(n => batch.cards[n - 1]));
+    return [...activeReports(messages, chosen).values()].map(({ floor, record }) => ({
+        floor, ideas: record.selected.map(n => record.cards[n - 1]),
+    }));
 }
 
 export function ideaKey(text) {

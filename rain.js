@@ -169,12 +169,13 @@ async function generateRainBatch(s, ms, job, previous) {
     await guard(job);
     const history = s.rainHistory || [];
     const adopted = adoptedGroups(ms.map(m => m.raw), history);
+    const recentIdeas = adopted.slice(-5).flatMap(({ floor, ideas }) => ideas.map(text => floor + ' 楼 · ' + text));
     const input = [
         ['每条纸条的标签（按序）', assignments], ['本次数量', o.count + ' 条'], ['玩家补充口味', o.custom], ['本局基调', H.cut(s.tone, 2000)],
         ['角色设定', characters.map(c => H.cut(c.text, 4500)).join('\n')], ['玩家设定', H.cut(H.personaSection(), 2000)],
         ['场景', H.cut(H.scenarioOverride(), 2000)], ['相关世界书', lore.join('\n')],
         ['剧情总结', story.memory], ['早先楼层小结', story.earlier], ['最近正文', story.recent],
-        ['最近已选用的鬼点子（避开相同核心事件，换人、换物或改写措辞也算重复）', adopted.slice(-5).flat().join('\n')],
+        ['最近已选用的鬼点子（避开相同核心事件，换人、换物或改写措辞也算重复）', recentIdeas.join('\n')],
     ].filter(([, value]) => value).map(([name, value]) => '【' + name + '】\n' + value).join('\n\n');
     const example = JSON.stringify({ cards: Array.from({ length: o.count }, (_, i) => '第' + (i + 1) + '条正文') });
     const instructions = [config.rainPrompt,
@@ -191,7 +192,7 @@ async function generateRainBatch(s, ms, job, previous) {
         throw Error('需要 ' + o.count + ' 条完整纸条，模型返回的格式或数量不符，可重试');
     }
     const cards = raw.map(text => H.safeText(text, 700));
-    const usedKeys = adopted.flat().map(ideaKey);
+    const usedKeys = adopted.flatMap(group => group.ideas.map(ideaKey));
     const seen = new Set(history.slice(-8).flatMap(rainTexts).map(ideaKey));
     for (const text of cards) {
         const key = ideaKey(text);
