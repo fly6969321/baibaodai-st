@@ -1,6 +1,6 @@
 import { isOn } from './config.js';
 import * as H from './host.js';
-import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION } from './engine.js';
+import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION, checkChannels } from './engine.js';
 import { mountPanel } from './panel.js';
 import { CHIME_VAR, COORD_VAR, setDiagnostic, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
@@ -73,12 +73,20 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
         try { current.replay = await prepare(current.event); } catch (_) {}
         if (!current.replay && previous) current.replay = { mode: previous.mode, key: previous.key, prompt: '' };
         if (active !== current || current.chatId !== H.chatKey()) return;
-        if (current.replay?.mode === 'pool') bindReplayVariable(current.event, current.replay);
+        const state = readState(), event = current.event;
+        current.storyModule = state.rainMode ? 'rain' : 'chime';
+        if (state.rainMode) {
+            if (!event.continuation && !event.groupFollowup && checkChannels(event.type).chime) {
+                if (!event.reroll) current.rain = rainCue(state);
+                else if (current.replay?.mode === 'rain' && current.replay.batch) current.rain = current.replay;
+            }
+            // Keep a separately queued batch out of continuations and replacement requests.
+            if (event.reroll || !current.rain) bindReplayVariable(event, current.rain || { mode: 'rain', prompt: '' });
+        } else if (current.replay?.mode === 'pool') bindReplayVariable(event, current.replay);
         current.anchor = H.anchorOf(H.messages());
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
         current.coordInjectionText = H.getChatVar(COORD_VAR);
-        current.preparedRain = rainCue(readState());
         current.ready = true;
         remember(true);
     })();
@@ -97,45 +105,55 @@ function onGenerationData(data, dryRun) {
     if (data && Array.isArray(data.prompt)) active.generationData = data;
 }
 
-function onRequestReady(data) {
-    const current = active;
-    if (!current || !current.ready || !current.generationData || current.request || current.chatId !== H.chatKey()) return;
-    if (!data || !Array.isArray(data.messages) || SKIP_TYPES.indexOf(data.type) >= 0 || !matchesType(current, data.type)) return;
-    // PROMPT_READY 不带类型，Vector Storage 的 generateRaw 摘要也会触发它。
-    // ST 1.19 最终请求在 SETTINGS_READY 明确给出 type/messages；raw 固定为quiet。
-    // 绑定首个匹配的主请求对象，后续辅助请求不能覆盖，后续监听器对messages
-    // 的替换则仍反映在该对象上，结算时核验的就是实际发出的payload。
-    current.request = data;
-    // A preset may have expanded a macro just before a switch was turned off.
-    for (const [module, text] of [['chime', current.injectionText], ['coord', current.coordInjectionText]]) {
-        if (!text || isOn(module)) continue;
-        if (module === 'chime') current.chimeDisabledBeforeSend = true;
-        for (let i = data.messages.length - 1; i >= 0; i--) {
-            const m = data.messages[i];
-            if (m.role !== 'system' || typeof m.content !== 'string' || !m.content.includes(text)) continue;
+function removeExpansion(messages, text) {
+    if (!text) return;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if (m?.role !== 'system') continue;
+        if (typeof m.content === 'string' && m.content.includes(text)) {
             const content = m.content.replaceAll(text, '');
-            if (content.trim()) data.messages[i] = { ...m, content };
-            else data.messages.splice(i, 1);
+            if (content.trim()) messages[i] = { ...m, content };
+            else messages.splice(i, 1);
+        } else if (Array.isArray(m.content)) {
+            const content = m.content.map(part => part?.type === 'text' && typeof part.text === 'string' ? { ...part, text: part.text.replaceAll(text, '') } : part)
+                .filter(part => part?.type !== 'text' || part.text?.trim());
+            if (content.length) messages[i] = { ...m, content };
+            else messages.splice(i, 1);
         }
     }
-    releaseReplayVariable(current.event);
-    const cue = currentChatCue();
-    const preparedRain = current.preparedRain;
-    const state = readState();
-    let rain;
-    if (!current.event.groupFollowup && !current.event.continuation && state.rainMode && isOn('rain')) {
-        if (current.replay) {
-            if (current.replay.mode === 'rain' && current.replay.batch && state.turnDelivery?.key === current.replay.key) rain = current.replay;
-        } else if (preparedRain && state.rainPending?.id === preparedRain.id) rain = preparedRain;
+}
+
+function onRequestReady(data) {
+    if (!Array.isArray(data?.messages) || !H.chatKey()) return;
+    const current = active, state = readState();
+    const pending = rainCue(state);
+    // Auxiliary generations can also expand the preset while a batch is queued.
+    if (!current?.ready || !current.generationData || current.chatId !== H.chatKey() ||
+        current.request || SKIP_TYPES.includes(data.type) || !matchesType(current, data.type)) {
+        if (data !== current?.request) {
+            removeExpansion(data.messages, pending?.prompt);
+            removeExpansion(data.messages, current?.rain?.prompt);
+        }
+        return;
     }
-    if (cue || rain) {
-        // Keep the provider's final user message or assistant prefill in place.
+    current.request = data;
+    const rain = current.rain;
+    const rainLive = rain && isOn('rain') && state.rainMode && checkChannels(current.event.type).chime &&
+        (rain.batch ? state.turnDelivery?.key === rain.key : state.rainPending?.id === rain.id);
+    if (pending && (!rainLive || pending.id !== rain.id)) removeExpansion(data.messages, pending.prompt);
+    if (!isOn(current.storyModule) || (current.storyModule === 'rain' ? !rainLive : state.rainMode)) {
+        removeExpansion(data.messages, current.injectionText);
+        current.storySuppressed = true;
+    }
+    if (!isOn('coord')) removeExpansion(data.messages, current.coordInjectionText);
+    if (!rainLive) current.rain = null;
+    releaseReplayVariable(current.event);
+    current.cueEpoch = epoch;
+    const cue = currentChatCue();
+    if (cue) {
         const firstTurn = data.messages.findIndex(m => m.role !== 'system');
-        const additions = [rain, cue].filter(Boolean).map(item => ({ role: 'system', content: item.prompt }));
-        data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, ...additions);
-        current.rain = rain;
+        data.messages.splice(firstTurn < 0 ? data.messages.length : firstTurn, 0, { role: 'system', content: cue.prompt });
         current.chatCue = cue;
-        current.cueEpoch = epoch;
     }
 }
 
@@ -173,7 +191,7 @@ async function completeGeneration(stopped) {
     // 保留会话，等迟到正文或下一次生成再收尾，不能提前抹掉当前回复的归属。
     if (!ownStream && !hasReply && !stopped) { current.ended = true; return; }
     const verifiedInjection = H.promptContainsText(current.request && current.request.messages, current.injectionText);
-    const ok = !!hasReply && verifiedInjection;
+    const ok = current.storyModule === 'chime' && !!hasReply && verifiedInjection;
     const reason = ownStream && stream.failed ? 'generation-error'
         : !hasReply ? (stopped || (ownStream && stream.aborted) ? 'stopped' : 'no-reply')
         : !verifiedInjection ? 'not-injected' : '';
@@ -181,8 +199,8 @@ async function completeGeneration(stopped) {
     releaseReplayVariable(current.event);
     const delivery = { chatId: current.chatId, key: current.generationId, anchor: current.anchor,
         floor: ownStream ? stream.messageId : current.replyIndex };
-    if (hasReply && current.injectionText && !verifiedInjection && !current.chimeDisabledBeforeSend) {
-        setDiagnostic('本轮最终请求没有包含空投叽变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
+    if (hasReply && current.injectionText && !verifiedInjection && !current.storySuppressed) {
+        setDiagnostic('本轮最终请求没有包含纸条变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
         receipt: ok ? { ...delivery, mode: 'pool' } : null });

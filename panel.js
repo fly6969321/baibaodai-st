@@ -1,5 +1,5 @@
 import { apiConfig, configured, isOn, usesPool } from './config.js';
-import { STYLE_GROUPS, rainOptions, rainTexts } from './rain.js';
+import { STYLE_GROUPS, rainOptions, rainTags, rainTexts } from './rain.js';
 import { t } from './text.js';
 import { createTavernUI } from './panel-tavern.js';
 import { createChatUI } from './panel-chat.js';
@@ -299,7 +299,13 @@ function renderRainTags(o, blocked) {
     $('dr-rain-manage').disabled = blocked;
     $('dr-rain-manage').setAttribute('aria-pressed', String(managingTags));
     $('dr-rain-manage').textContent = managingTags ? '完成管理' : '管理标签';
-    $('dr-rain-tag-count').textContent = '启用 ' + o.tags.length + ' / ' + o.tagPool.length;
+    $('dr-rain-tag-count').textContent = o.tags.length ? '已选 ' + o.tags.length + ' / ' + o.tagPool.length
+        : o.tagPool.length ? '全池随机 · ' + o.tagPool.length + ' 个' : '空池';
+}
+
+function rainLines(batch) {
+    const tags = rainTags(batch);
+    return rainTexts(batch).map((text, i) => (i + 1) + '. ' + (tags[i] ? '「' + tags[i] + '」' : '') + text);
 }
 
 function renderRainHistory(history) {
@@ -309,9 +315,9 @@ function renderRainHistory(history) {
     host.replaceChildren();
     for (const batch of history.slice().reverse()) {
         const item = document.createElement('details'), title = document.createElement('summary'), body = document.createElement('p');
-        const lines = rainTexts(batch);
-        title.textContent = (batch.tag || '纸条') + ' · ' + lines.length + ' 条';
-        body.textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
+        const lines = rainLines(batch);
+        title.textContent = ([...new Set(rainTags(batch))].join('、') || '纸条') + ' · ' + lines.length + ' 条';
+        body.textContent = lines.join('\n\n');
         item.append(title, body); host.appendChild(item);
     }
     if (!history.length) host.textContent = '这局还没投过鬼点子。';
@@ -330,7 +336,7 @@ function renderRain(r, changed) {
     }
     const writer = apiConfig('rain', r.cfg);
     $('dr-rain-model').textContent = (r.cfg.tavernBindings?.rain ? '酒馆 · ' : r.cfg.rainUseEye ? '沿用空投 · ' : '写手模型 · ') + (configured(writer) ? writer.model : '待配置');
-    const canWrite = isOn('rain', r.cfg) && s.rainMode && o.tags.length > 0 && !blocked;
+    const canWrite = isOn('rain', r.cfg) && s.rainMode && o.tagPool.length > 0 && !blocked;
     $('dr-rain-preview').disabled = !canWrite;
     $('dr-rain-stop').hidden = !r.rainManualBusy;
     $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
@@ -348,16 +354,19 @@ function renderRain(r, changed) {
     if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
     $('dr-rain-result').dataset.id = last?.id || '';
     $('dr-rain-result').hidden = !last;
-    const lines = rainTexts(last);
+    const lines = rainLines(last);
     const roll = $('dr-rain-roll');
-    roll.hidden = o.tags.length > 0 && !(r.rainRoll || last?.tag);
-    roll.textContent = r.rainRoll ? '掷中「' + r.rainRoll.tag + '」 · 正在琢磨 ' + r.rainRoll.count + ' 个点子'
-        : !o.tags.length ? '请在本局标签池启用至少一个标签' : last?.tag ? '上次掷中「' + last.tag + '」' : '';
-    const rolled = last?.tag ? '掷中「' + last.tag + '」 · ' : '';
-    $('dr-rain-caption').textContent = rolled + (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条 · 点击查看';
-    $('dr-rain-text').textContent = lines.map((line, i) => (i + 1) + '. ' + line).join('\n\n');
-    $('dr-rain-error').textContent = s.rainError || '';
-    $('dr-rain-error').hidden = !s.rainError;
+    const recent = [...new Set(rainTags(last))].join('、');
+    roll.textContent = r.rainRoll ? '正在琢磨 · ' + r.rainRoll.tags.join('、')
+        : !o.tagPool.length ? '标签池为空，请先添加一个标签' : '';
+    roll.hidden = !roll.textContent;
+    $('dr-rain-caption').textContent = recent ? '掷中 · ' + recent : '掷中结果';
+    $('dr-rain-delivery').textContent = (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条';
+    $('dr-rain-text').textContent = lines.join('\n\n');
+    const channelNote = s.rainMode && isOn('rain', r.cfg) && !r.channels.chime
+        ? '投送需在对话补全预设中启用含 {{getvar::director_chime_context}} 的 system 条目。' : '';
+    $('dr-rain-error').textContent = [s.rainError, channelNote].filter(Boolean).join(' · ');
+    $('dr-rain-error').hidden = !$('dr-rain-error').textContent;
 }
 
 function renderPower(c, state) {
@@ -621,13 +630,13 @@ function bind() {
         click('dr-rain-' + action, 'dr-rain-msg', async api => {
             const id = currentChat, preview = action === 'preview';
             if (!snap.cfg.tavernBindings?.rain && relayUI.hasDraft('rain')) throw Error('请先到「API配置」保存或放弃草稿。');
-            if (dirty.has('rainPrompt') || dirty.has('rainReference')) throw Error('请先点「保存提示词与参考」，再按新写法试写或投放。');
+            if (dirty.has('rainPrompt')) throw Error('请先点「保存提示词」，再按新写法试写或投放。');
             if (rainFields.some(key => dirty.has('dr-rain-' + key))) await saveRainFields(api, id);
             if (preview) $('dr-rain-preview-box').hidden = true;
             const result = await api.writeRainNow(id, preview);
             if (result.ok && preview && currentChat === id && !disposed) {
                 const { batch } = result;
-                $('dr-rain-preview-text').textContent = '「' + batch.tag + '」\n' + rainTexts(batch).map((line, i) => (i + 1) + '. ' + line).join('\n\n');
+                $('dr-rain-preview-text').textContent = rainLines(batch).join('\n\n');
                 $('dr-rain-preview-reveal').open = true;
                 $('dr-rain-preview-box').hidden = false;
             } else if (result.ok && currentChat === id) $('dr-rain-preview-reveal').open = false;
@@ -762,7 +771,7 @@ function bind() {
             msg(fields[3], t('prompt.loaded'), 'ok');
         });
     });
-    click('dr-rain-prompt-save', 'dr-rain-prompt-msg', a => saveFields(a, '#dr-rain-prompt, #dr-rain-reference'));
+    click('dr-rain-prompt-save', 'dr-rain-prompt-msg', a => saveFields(a, '#dr-rain-prompt'));
     click('dr-chime-prompt-save', 'dr-prompt-msg', a => saveFields(a, '#dr-chime-prompt'));
     click('dr-tone-save', 'dr-msg3', a => saveText(a, 'dr-tone', 'setTone'));
     click('dr-extra-save', 'dr-msg3', a => saveText(a, 'dr-extra', 'setCoordExtra'));

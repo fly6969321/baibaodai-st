@@ -422,7 +422,6 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   mask-image: linear-gradient(110deg, transparent, black);
 }
 #dr-panel .dr-rain-cover h3 { margin: 0; font: 600 23px/1.4 Georgia, "Songti SC", "Noto Serif CJK SC", serif; letter-spacing: .08em; }
-#dr-panel .dr-rain-cover p { margin: 6px 0 10px; max-width: 29em; font-size: 13px; line-height: 1.6; }
 #dr-rain-model { color: #c4ded3; font-size: 12px; overflow-wrap: anywhere; }
 #dr-panel #dr-rain-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
 #dr-rain-tags button { border: 1px solid var(--dr-field-line); border-radius: 20px; background: var(--dr-bg); color: var(--dr-fg2); padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -614,7 +613,20 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   padding: 2px 0 2px 26px; border: 0; border-radius: 0; background: transparent;
   color: var(--dr-fg2); font-size: 12px; line-height: 1.5;
 }
-#dr-panel .dr-rain-cover p { margin: 1px 0 5px; color: var(--dr-fg2); font-size: 12px; line-height: 1.5; }
+#dr-rain-result { margin-top: 8px; border-top: 1px solid var(--dr-line); }
+#dr-rain-reveal summary {
+  display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 2px;
+  list-style: none; cursor: pointer; font-size: 12px; color: var(--dr-ink);
+}
+#dr-rain-reveal summary::-webkit-details-marker { display: none; }
+#dr-rain-caption { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+#dr-rain-delivery { color: var(--dr-fg2); white-space: nowrap; }
+#dr-rain-reveal summary::after {
+  content: ''; width: 6px; height: 6px; margin-inline: 2px; flex: none;
+  border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg);
+}
+#dr-rain-reveal[open] summary::after { transform: rotate(45deg); }
+#dr-rain-text { margin: 4px 0 2px; color: var(--dr-fg); font-size: 13px; }
 #dr-panel .dr-rain-cover .dr-lead-actions { margin-top: 7px; }
 #dr-panel h5[data-fold] { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 #dr-panel h5[data-fold][aria-expanded=false] { margin-bottom: 0; }

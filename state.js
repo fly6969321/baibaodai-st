@@ -171,12 +171,30 @@ export function releaseReplayVariable(event) {
     if (owner === H.chatKey()) syncVars(readState());
 }
 
+// v0.7.0 stored a single text in the pending slip and in delivery history.
+export function rainTexts(batch) { return batch?.cards || (batch?.text ? [batch.text] : []); }
+
+export function rainBatchCue(batch) {
+    const choices = rainTexts(batch).map((text, i) => (i + 1) + '. ' + text);
+    return { id: batch.id, prompt: '【本轮候选剧情纸条】\n' + choices.join('\n') };
+}
+
+export function rainCue(s) {
+    return isOn('rain') && s.rainMode && s.rainPending ? rainBatchCue(s.rainPending) : null;
+}
+
 export function chimeText(s) {
-    if (s.rainMode || !isOn('chime') || s.paused) return '';
-    if (replayBinding && replayBinding.chatId === H.chatKey()) {
-        const valid = s.turnDelivery?.key === replayBinding.receipt.key &&
+    const bound = replayBinding && replayBinding.chatId === H.chatKey() ? replayBinding.receipt : null;
+    if (s.rainMode) {
+        if (!isOn('rain')) return '';
+        if (bound) return bound.mode === 'rain' && bound.key && bound.key === s.turnDelivery?.key ? bound.prompt : '';
+        return rainCue(s)?.prompt || '';
+    }
+    if (!isOn('chime') || s.paused) return '';
+    if (bound) {
+        const valid = bound.mode === 'pool' && s.turnDelivery?.key === bound.key &&
             s.pool.reroll?.key === replayBinding.chatId + ':' + replayBinding.generationId;
-        return valid ? replayBinding.receipt.prompt : '';
+        return valid ? bound.prompt : '';
     }
     if (s.floatStage === 'done' || !s.activeCards.length) return '';
     return poolPrompt(s.activeCards, s.floatStage === 'faded');

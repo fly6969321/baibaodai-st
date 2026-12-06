@@ -157,19 +157,21 @@
       <h5 data-fold="channel"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-connection"></use></svg></span><span data-dr-i18n="repair.label.38"></span><span class="dr-caret">▸</span></h5><div class="dr-fold hide" data-foldbody="channel"><div class="dr-note" id="dr-channel"></div><div class="dr-msg err" id="dr-config-fault" hidden=""></div><div class="dr-row" id="dr-config-repair-row" hidden=""><button type="button" class="dr-btn danger sm" id="dr-config-repair" data-dr-i18n="relay.repair"></button></div><div class="dr-note"><span data-dr-i18n="repair.label.39"></span></div><code>{{getvar::director_chime_context}}</code><br><code>{{getvar::director_coord_context}}</code><div class="dr-note"><span data-dr-i18n="repair.label.40"></span></div><div class="dr-row mt"><button type="button" class="dr-btn sm" id="dr-check"><span data-dr-i18n="repair.label.10"></span></button><button type="button" class="dr-btn sm" id="dr-resync"><span data-dr-i18n="repair.label.9"></span></button></div></div></section></div>
     <div class="dr-page" id="dr-page-rain">
       <section class="dr-rain-cover">
-        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><i aria-hidden="true"></i></button></div><p>掷个标签，让捣蛋叽顺着剧情想 1–5 个鬼点子，写成纸条给主 RP 挑。重 roll 会再掷一次，换一组新点子。</p>
+        <div class="dr-delivery-head"><h3>捣蛋叽</h3><button type="button" class="dr-power" id="dr-rain-on" data-power="rain" role="switch" aria-checked="true" aria-label="捣蛋叽开关"><i aria-hidden="true"></i></button></div>
         <div id="dr-rain-roll" role="status" hidden></div>
         <div id="dr-rain-model"></div>
         <div class="dr-lead-actions"><button class="dr-btn" type="button" id="dr-rain-preview">试写（不投）</button>
           <button class="dr-btn pri" type="button" id="dr-rain-write">掷骰出鬼点子</button>
           <button class="dr-btn sm" type="button" id="dr-rain-stop" hidden>停止出点子</button></div>
+        <div id="dr-rain-result" hidden>
+          <details id="dr-rain-reveal">
+            <summary><span id="dr-rain-caption">掷中结果</span><span id="dr-rain-delivery"></span></summary>
+            <p id="dr-rain-text"></p>
+          </details>
+          <button type="button" class="dr-btn sm" id="dr-rain-withdraw">撤下待投纸条</button>
+        </div>
       </section>
-
-<div id="dr-rain-msg" class="dr-msg" role="status"></div>
-      <section class="dr-pane dr-rain-slip" id="dr-rain-result" hidden>
-        <details id="dr-rain-reveal"><summary id="dr-rain-caption">查看纸条</summary><p id="dr-rain-text"></p></details>
-        <button type="button" class="dr-btn sm" id="dr-rain-withdraw">撤下待投纸条</button>
-      </section>
+      <div id="dr-rain-msg" class="dr-msg" role="status"></div>
       <section class="dr-pane dr-rain-slip" id="dr-rain-preview-box" hidden>
         <details id="dr-rain-preview-reveal"><summary>试写预览 · 仅自己可见</summary><p id="dr-rain-preview-text"></p></details>
       </section>
@@ -217,11 +219,10 @@
       <section class="dr-pane">
         <h5 data-fold="rainprompt"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-write"></use></svg></span>提示词<span class="dr-caret">▸</span></h5>
         <div class="dr-fold hide" data-foldbody="rainprompt">
-          <p class="dr-note">写作提示词和参考在各聊天共用。只想调整本局，可以在标签池下填写「补充口味」。</p>
+          <p class="dr-note">写法示例可以直接贴在提示词里，各聊天共用。本局偏好填在「补充口味」。</p>
           <label class="dr-field"><span>提示词</span><textarea id="dr-rain-prompt" data-config="rainPrompt" rows="7"></textarea></label>
-          <label class="dr-field"><span>写法参考（选填）</span><textarea id="dr-rain-reference" data-config="rainReference" rows="3" placeholder="可以贴一张喜欢的纸条，或写出人物、节奏和措辞要求。"></textarea></label>
           <details class="dr-rain-format"><summary id="dr-rain-format-label">查看返回格式</summary><pre id="dr-rain-format"></pre></details>
-          <div class="dr-row"><button type="button" class="dr-btn pri sm" id="dr-rain-prompt-save">保存提示词与参考</button>
+          <div class="dr-row"><button type="button" class="dr-btn pri sm" id="dr-rain-prompt-save">保存提示词</button>
             <button type="button" class="dr-btn sm" id="dr-rain-prompt-default">恢复默认提示词</button></div>
           <div class="dr-msg" id="dr-rain-prompt-msg" role="status"></div>
         </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { setupDom, createContext, installFetch, botMsg, userMsg, hiddenMsg, presetWith, BOTH_ENTRIES, TYPES, beginGeneration, emitPromptReady } from './harness.mjs';
+import { setupDom, createContext, installFetch, botMsg, userMsg, hiddenMsg, presetWith, BOTH_ENTRIES, TYPES, beginGeneration, interceptGeneration, emitPromptReady } from './harness.mjs';
 
 setupDom();
 const memory = botMsg('很早的正文，已被总结覆盖。');
@@ -46,16 +46,31 @@ await test('现写收到已有总结、小结、两楼完整正文和风格，�
     const r = await app.writeRainNow(id); assert.equal(r.ok, true, r.reason);
     const body = calls.at(-1).body; assert.equal(body.model, 'writer');
     const input = body.messages[1].content;
-    for (const fragment of ['一直少一页','律师把蓝信封','约好再查印章','最后一句，红章倒了','她把收据放在桌上','轻微的反讽',state().rainPending.tag]) assert.ok(input.includes(fragment), fragment);
+    for (const fragment of ['一直少一页','律师把蓝信封','约好再查印章','最后一句，红章倒了','她把收据放在桌上','轻微的反讽',state().rainPending.tags[0]]) assert.ok(input.includes(fragment), fragment);
     assert.doesNotMatch(input, /隐藏楼的暗号|卡池机密|已被总结覆盖/);
     assert.equal((await app.writeRainNow(id)).ok, false); assert.equal(calls.length, 1);
 });
 await test('仅投主请求；停止、被删的注入保留；成功后重 roll 重新现写', async () => {
     const cue = state().rainPending;
+    const variable = '{{getvar::director_chime_context}}';
+    const template = '我的用法：贴合当前剧情时再挑选。\n' + variable + '\n使用说明结束。';
+    const expanded = H.getChatVar(S.CHIME_VAR);
+    assert.ok(expanded.includes(cue.cards[0]));
+    for (const entries of [[], [{ content: template, enabled: false }], [{ content: template, triggers: ['swipe'] }]]) {
+        env.ctx.chatCompletionSettings = presetWith(entries);
+        const off = await beginGeneration(env);
+        assert.ok(!off.some(m => m.content.includes(cue.cards[0]))); await reply();
+        assert.equal(state().rainPending.id, cue.id);
+        assert.equal(calls.length, 1);
+    }
+    env.ctx.chatCompletionSettings = presetWith([{ content: template }]);
+    const quiet = await emitPromptReady(env, 'quiet', undefined, { raw: true });
+    assert.equal(quiet.at(-1).content, template.replace(variable, ''));
+    assert.equal(H.getChatVar(S.CHIME_VAR), expanded);
     const cont = await beginGeneration(env, 'continue');
     assert.ok(!cont.some(m => m.content.includes(cue.cards[0]))); await env.emitter.emit(TYPES.GENERATION_STOPPED);
     const request = await beginGeneration(env);
-    assert.ok(request.some(m => m.role === 'system' && m.content.includes(cue.cards[0])));
+    assert.deepEqual(request.filter(m => m.content.includes(cue.cards[0])), [{ role: 'system', content: template.replace(variable, expanded) }]);
     assert.deepEqual(await emitPromptReady(env, 'quiet', [], { raw: true }), []);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
     assert.equal(state().rainPending.id, cue.id);
@@ -63,6 +78,7 @@ await test('仅投主请求；停止、被删的注入保留；成功后重 roll
     await reply(); assert.equal(state().rainPending.id, cue.id);
     await beginGeneration(env); await reply();
     assert.equal(state().rainPending, null); assert.equal(state().rainHistory.at(-1).id, cue.id);
+    assert.equal(H.getChatVar(S.CHIME_VAR), '');
     plan.reply = '{"text":"副本页码之间夹着陌生笔迹。"}';
     const retry = await beginGeneration(env, 'swipe');
     assert.ok(!retry.some(m => m.content.includes(cue.cards[0])));
@@ -172,19 +188,24 @@ await test('库存耗尽时重 roll 留空，下一轮手动预留保持可用',
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
     assert.equal(H.chatKey(), here);
 });
-await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到全组；旧版待投仍可读', async () => {
+await test('每张单独掷标签；全池兜底、整组投送、逐张重掷、兼容旧纸条', async () => {
     const here = H.chatKey();
     await app.setRainMode(true, here);
-    const { rainCue, rainOptions, rollStyle } = await import('../rain.js');
+    const { rainCue, rainOptions, rainTags, rollStyles } = await import('../rain.js');
     assert.equal(rainOptions({}).count, 3);
     assert.match(rainCue({ rainMode: true, rainPending: { id: 'old', text: '旧版纸条' } }).prompt, /旧版纸条/);
     const originalRandom = Math.random;
     try {
-        Math.random = () => 0;
         const opts = rainOptions({ rainOptions: { tags: ['狗血', '甜宠'], extraTags: '重逢、狗血' } });
-        assert.equal(rollStyle(opts), '狗血');
-        Math.random = () => 0.5; assert.equal(rollStyle(opts), '甜宠');
-        Math.random = () => 0.99; assert.equal(rollStyle(opts), '重逢');
+        const rolls = [0, 0.99, 0];
+        Math.random = () => rolls.shift();
+        assert.deepEqual(rollStyles(opts), ['狗血', '重逢', '狗血']);
+        Math.random = () => 0;
+        assert.deepEqual(rollStyles(opts, { tags: ['狗血', '甜宠', '重逢'] }), ['甜宠', '狗血', '狗血']);
+        assert.deepEqual(rollStyles(opts, { tag: '狗血' }), ['甜宠','甜宠','甜宠']);
+        assert.deepEqual(rainTags({ tag: '旧标签', cards: ['一','二'] }), ['旧标签','旧标签']);
+        Math.random = () => 0.99;
+        assert.deepEqual(rollStyles({ ...opts, tags: [] }), ['重逢','重逢','重逢']);
     } finally { Math.random = originalRandom; }
     const count = calls.length;
     await app.saveRainOptions({ count: 5, every: 1 }, here);
@@ -192,7 +213,14 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     await assert.rejects(app.saveRainOptions({ count: 0 }, here));
     const tags = state().rainOptions.tags;
     for (const toggleTag of tags) await app.saveRainOptions({ toggleTag }, here);
-    assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(calls.length, count);
+    plan.reply = JSON.stringify({cards: tags.concat('试写四','试写五')});
+    const preview = await app.writeRainNow(here, true);
+    assert.ok(preview.ok, preview.reason); assert.equal(calls.length, count + 1);
+    assert.equal(preview.batch.tags.length, 5); assert.equal(state().rainPending, null);
+    for (const [i, tag] of preview.batch.tags.entries()) {
+        assert.ok(state().rainOptions.tagPool.some(t => t.name === tag));
+        assert.ok(calls.at(-1).body.messages[1].content.includes((i + 1) + '. ' + tag));
+    }
     await app.saveRainOptions({ addTag: '重逢' }, here);
     plan.reply = '{"cards":["不足一组"]}';
     assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(state().rainPending, null);
@@ -201,11 +229,11 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
     const cards = ['信封里有半张车票', '来客认错了旧姓', '座位上放着两把雨伞', '故人的账单还没结', '寄件时间比约定早一天'];
     plan.reply = JSON.stringify({ cards });
     const prompt = await send('要见的人到了吗？');
-    const written = state().rainPending; assert.equal(written.tag, '重逢'); assert.deepEqual(written.cards, cards);
-    assert.equal(calls.length, count + 3);
-    assert.match(calls.at(-1).body.messages[1].content, /本次掷中的风格】\n重逢/);
+    const written = state().rainPending; assert.deepEqual(written.tags, Array(5).fill('重逢')); assert.deepEqual(written.cards, cards);
+    assert.equal(calls.length, count + 4);
+    assert.match(calls.at(-1).body.messages[1].content, /每条纸条的标签（按序）】\n1\. 重逢[\s\S]+5\. 重逢/);
     const original = prompt.find(m => cards.every(c => m.content.includes(c))).content;
-    assert.match(original, /自由选用/); await reply();
+    assert.match(original, /本轮候选剧情纸条/); await reply();
     const histories = state().rainHistory.length, cadence = state().rainAt;
     env.ctx.chat.at(-1).mes = '被刷掉的独有结局'; env.ctx.chat.at(-1).extra = { memory: '被刷掉的独有总结' };
     await app.saveRainOptions({ toggleTag: '狗血' }, here);
@@ -218,7 +246,7 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
         assert.ok(!regen.some(m => m.content === original));
         const materials = calls.at(-1).body.messages[1].content;
         assert.doesNotMatch(materials, /被刷掉的独有结局|被刷掉的独有总结/);
-        assert.match(materials, /本次掷中的风格】\n狗血/);
+        assert.ok(materials.includes(Array.from({ length: 5 }, (_, i) => (i + 1) + '. 狗血').join('\n')));
         if (type === 'swipe') {
             await env.emitter.emit(TYPES.GENERATION_STOPPED);
             assert.equal(state().turnDelivery.key, initial.key);
@@ -229,7 +257,7 @@ await test('每组只掷一个方向；1 至 5 条严格校验，主模型收到
             await env.emitter.emit(TYPES.GENERATION_ENDED);
         }
     }
-    assert.equal(calls.length, count + 5); assert.equal(state().rainHistory.length, histories + 1);
+    assert.equal(calls.length, count + 6); assert.equal(state().rainHistory.length, histories + 1);
     assert.notEqual(state().turnDelivery.key, initial.key); assert.equal(state().rainAt, cadence);
     assert.deepEqual(state().rainHistory.at(-1).cards, cards.map((_, i) => 'regenerate 的新机会 ' + i));
     await app.saveRainOptions({ auto: false }, here);
@@ -271,6 +299,8 @@ await test('旧标签池迁移、批量添加、逐个停用和删除，空池�
     for (const t of o.tagPool) await app.saveRainOptions({ removeTag: t.name }, here);
     o = rainOptions(JSON.parse(JSON.stringify(state())));
     assert.deepEqual(o.tagPool, []); assert.deepEqual(o.tags, []);
+    const before = calls.length, empty = await app.writeRainNow(here, true);
+    assert.equal(empty.ok, false); assert.match(empty.reason, /标签池为空/); assert.equal(calls.length, before);
     await app.saveRainOptions({ addTag: '旧信', group: '悬念' }, here);
     assert.deepEqual(state().rainOptions.tagPool, [{ name: '旧信', group: '悬念' }]);
 });
@@ -288,6 +318,11 @@ await test('独立写手、提示词与参考实际进入请求，试写及停�
     await app.saveRainOptions({ auto: true, every: 1, count: 2 }, here);
     const cards = ['多出一张侧门票根', '有人折起领口的回执'];
     plan.reply = JSON.stringify({ cards }); assert.ok((await app.writeRainNow(here)).ok);
+    const cfg = app.snapshot().cfg;
+    assert.ok(!Object.hasOwn(cfg, 'rainReference')); assert.equal(cfg.rainPrompt.split('写法样例，细节落在票根上。').length, 2);
+    const { normalizeCfg } = await import('../config.js');
+    assert.equal(normalizeCfg(cfg).rainPrompt, cfg.rainPrompt);
+    assert.equal(normalizeCfg({ rainPrompt: cfg.rainPrompt, rainReference: '写法样例，细节落在票根上。' }).rainPrompt, cfg.rainPrompt);
     const pending = state().rainPending, history = state().rainHistory, cadence = state().rainAt;
     const samples = ['试写中的雨折断了窗上的一枝花', '试写中的客人把车钥匙落下了'];
     plan.reply = JSON.stringify({ cards: samples });
@@ -355,10 +390,35 @@ await test('现写面板的保存按钮各自生效，标签支持表单添加�
     optionsHeader.click();
     optionsHeader.click();
     assert.equal(el('dr-rain-floors').value, '7');
-    el('dr-rain-reference').value = '参考票根上的号码。';
-    el('dr-rain-reference').dispatchEvent(new window.Event('input'));
+    assert.equal(el('dr-rain-reference'), null);
+    el('dr-rain-prompt').value = '参考票根上的号码。';
+    el('dr-rain-prompt').dispatchEvent(new window.Event('input'));
     el('dr-rain-prompt-save').click();
-    await until(() => app.snapshot().cfg.rainReference === '参考票根上的号码。');
+    await until(() => app.snapshot().cfg.rainPrompt === '参考票根上的号码。');
     assert.equal(state().rainOptions.floors, 7);
+});
+await test('共享条目关闭时跳过自动写手；宏展开后关闭模块保留待投和预设说明', async () => {
+    env.ctx.chatMetadata = {}; env.ctx.chatId = 'shared-entry';
+    await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+    const here = H.chatKey(), before = calls.length;
+    const entry = { content: '保留这段说明。\n{{getvar::director_chime_context}}' };
+    env.ctx.chatCompletionSettings = presetWith([{ ...entry, enabled: false }]);
+    await app.setRainMode(true, here); await app.saveRainOptions({ every: 1, count: 1 }, here);
+    const disabled = await send('这轮正好到点。'); await reply();
+    assert.equal(calls.length, before); assert.ok(!state().rainPending);
+    assert.ok(!disabled.some(m => m.content.includes('本轮候选剧情纸条')));
+    env.ctx.chatCompletionSettings = presetWith([entry]);
+    plan.reply = '{"cards":["抽屉夹层只放着一张座位签。"]}';
+    await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'normal', {}, false);
+    env.ctx.chat.push(userMsg('她拉开抽屉。'));
+    await interceptGeneration(env);
+    const expanded = env.ctx.substituteParams(entry.content);
+    assert.match(expanded, /座位签/); assert.equal(calls.length, before + 1);
+    const pending = state().rainPending.id;
+    await app.saveCfg({ rainEnabled: false });
+    const sent = await emitPromptReady(env, 'normal', [{ role: 'system', content: expanded }]);
+    await reply();
+    assert.deepEqual(sent, [{ role: 'system', content: '保留这段说明。\n' }]);
+    assert.equal(state().rainPending.id, pending); assert.ok(!state().rainHistory?.length);
 });
 console.log(suites.length + ' 组捣蛋叽测试通过');

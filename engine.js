@@ -14,7 +14,7 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.8.7';
+export const VERSION = '0.8.8';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -89,10 +89,10 @@ async function pipeline(event, job) {
     const ms = H.messages(), anchor = H.anchorOf(ms);
     let s = readState();
     if (s.pool.reroll) s = await change(releasePoolReroll, job);
-    const rain = !!s.rainMode && isOn('rain');
-    if (!rain && (s.rainMode || !isOn('chime')) && !isOn('coord')) return;
+    if (!isOn(s.rainMode ? 'rain' : 'chime') && !isOn('coord')) return;
     const checked = checkChannels(event.type);
-    if (!rain && !checked.chime && !checked.coord) {
+    const rain = s.rainMode && checked.chime;
+    if (!checked.chime && !checked.coord) {
         // Private chat directions are sent directly with the main completion.
         if (!config.chimeEnabled && readState().chatCue && !config.coordPatrol) { setDiagnostic(''); return; }
         throw Error(checked.reason);
@@ -129,7 +129,7 @@ async function pipeline(event, job) {
     s = readState();
     const errors = checked.ok ? [] : [checked.reason];
     let failed = false;
-    if (rainDue(s, ms)) {
+    if (rain && rainDue(s, ms)) {
         try { await moduleStep(job, 'rain', j => writeRain(s, ms, j)); }
         catch (e) {
             failed = true; errors.push(e.message);
@@ -211,7 +211,7 @@ async function manual(kind, fn) {
 }
 
 // 两个模块各判各的：缺调度条目不能拖垮接好的空投
-function checkChannels(generationType) {
+export function checkChannels(generationType) {
     const entries = H.presetEntries();
     if (!entries) return { ok: false, chime: false, coord: false, reason: '需要对话补全（Chat Completion）预设；当前接口模式读不到预设条目' };
     const judge = (variable, enabled) => {
@@ -223,7 +223,7 @@ function checkChannels(generationType) {
         return live ? { ok: true, live: true, note: '' }
             : { ok: false, live: false, note: variable + '：预设条目未允许本次生成类型 ' + type };
     };
-    const chime = judge(CHIME_VAR, isOn('chime') && !readState().rainMode), coord = judge(COORD_VAR, isOn('coord'));
+    const chime = judge(CHIME_VAR, isOn(readState().rainMode ? 'rain' : 'chime')), coord = judge(COORD_VAR, isOn('coord'));
     const notes = [chime.note, coord.note].filter(Boolean);
     const conn = apiConfig('chime');
     const route = conn.tavern ? '使用酒馆连接' : conn.url && !directAvailable(conn.url) ? '请求经酒馆后端转发' : '请求优先直连，被拦则自动转发';

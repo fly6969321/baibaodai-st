@@ -17,7 +17,7 @@ export const DEFAULTS = {
     eyeApiUrl: '', eyeApiKey: '', eyeModel: 'deepseek-chat',
     coordApiUrl: '', coordApiKey: '', coordModel: '', coordUseEye: true,
     tavernBindings: {},
-    rainUseEye: true, rainRelayId: '', rainModel: '', rainPrompt: RAIN_PROMPT, rainReference: '',
+    rainUseEye: true, rainRelayId: '', rainModel: '', rainPrompt: RAIN_PROMPT,
     chatUseCoord: true, chatApiUrl: '', chatApiKey: '', chatModel: '',
 };
 
@@ -41,7 +41,11 @@ export function normalizeCfg(raw) {
     if (['half', 'once', 'stay'].indexOf(c.chimeLifeMode) < 0) c.chimeLifeMode = 'half';
     ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel', 'rainModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
     c.rainPrompt = String(c.rainPrompt || '').trim() || RAIN_PROMPT;
-    c.rainReference = String(c.rainReference || '').trim();
+    const reference = String(c.rainReference || '').trim();
+    if (reference && !c.rainPrompt.includes(reference)) {
+        c.rainPrompt += '\n\n【写法参考，只模仿写法，不把范例写进本局事实】\n' + reference;
+    }
+    delete c.rainReference;
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
     const oldCoordinatorPrompts = [LEGACY_COORD_PROMPT, COORD_PROMPT.replace('弹幕叽', '场外小叮当')];
     if (!String(c.coordPreset || '').trim() || oldCoordinatorPrompts.includes(c.coordPreset)) c.coordPreset = COORD_PROMPT;
