@@ -56,44 +56,12 @@ export function rollStyles(options, previous) {
     });
 }
 
-function markRainTurn(s, players, count = players.length) {
-    const last = players[count - 1];
-    s.rainAt = count;
-    s.rainAnchor = last ? H.anchorOf([last], true) : '';
-    s.rainTurnDate = String(last?.raw?.send_date ?? '');
-}
-
-// Before 0.8.16 rainAt counted only visible player messages. A summary can
-// hide the very turn that set the clock, but its floor and text still exist.
-export function alignRainClock(s, ms) {
-    if (!s.rainMode) return;
-    const players = ms.filter(H.isPlayerSpeech);
-    const legacy = s.rainTurnDate === undefined;
-    const oldFloor = Number.parseInt(s.rainAnchor, 10);
-    const count = Number.isInteger(s.rainAt) ? Math.max(0, s.rainAt) : null;
-    let index = players.findIndex(m => m.index === oldFloor && H.anchorOf([m], true) === s.rainAnchor);
-    if (index < 0 && s.rainTurnDate) {
-        index = players.findIndex(m => String(m.raw?.send_date) === s.rainTurnDate);
-    }
-    if (legacy && count !== null && !players.some(m => m.hidden)) {
-        // Old manual-to-auto switches updated the count without updating the anchor.
-        markRainTurn(s, players, Math.min(count, players.length));
-    } else if (index >= 0) {
-        markRainTurn(s, players, index + 1);
-    } else if (legacy && Number.isInteger(s.rainHistory?.at(-1)?.floor)) {
-        const floor = s.rainHistory.at(-1).floor;
-        markRainTurn(s, players, players.filter(m => m.index <= floor).length);
-    } else {
-        markRainTurn(s, players, Math.min(count ?? players.length, players.length));
-    }
-}
-
 export function setRainMode(on, chatId) {
     return localEdit(s => {
         if (!!s.rainMode === on) return;
         s.rainMode = on;
         const ms = H.messages();
-        markRainTurn(s, ms.filter(H.isPlayerSpeech));
+        s.rainLastDrawAt = H.assistantRound(ms);
         // A paused writer keeps its queued batch while the player uses the blind pool.
         if (!on && isOn('rain')) s.rainPending = null;
         s.rainError = '';
@@ -132,7 +100,7 @@ export function saveRainOptions(patch, chatId) {
         }
         if ('auto' in patch) {
             o.auto = !!patch.auto;
-            if (o.auto && !rainOptions(s).auto) markRainTurn(s, H.messages().filter(H.isPlayerSpeech));
+            if (o.auto && !rainOptions(s).auto) s.rainLastDrawAt = H.assistantRound(H.messages());
         }
         s.rainOptions = o;
     }, chatId);
@@ -175,14 +143,6 @@ function rainStory(ms, floors) {
     return { memory: memory?.raw.extra.memory.trim().slice(-12000), earlier: earlier.join('\n'), recent: recent.join('\n\n') };
 }
 
-export function rainDue(s, ms) {
-    if (!isOn('rain') || !s.rainMode || s.rainPending) return false;
-    const o = rainOptions(s);
-    if (!o.auto || !o.tagPool.length) return false;
-    const anchor = H.anchorOf(ms, true), count = ms.filter(H.isPlayerSpeech).length;
-    return !!anchor && anchor !== s.rainAnchor && count - (s.rainAt ?? count) >= o.every;
-}
-
 async function generateRainBatch(s, ms, job, previous) {
     if (!s.rainMode) throw Error('请先切到捣蛋叽');
     if (!previous && job.kind !== 'rain-preview' && s.rainPending) throw Error('已有一组待投纸条');
@@ -190,7 +150,7 @@ async function generateRainBatch(s, ms, job, previous) {
     const o = rainOptions(s);
     const story = rainStory(ms, o.floors);
     if (!story.recent) throw Error('本局还没有可读的剧情正文');
-    const anchor = H.anchorOf(ms, true);
+    const anchor = H.anchorOf(ms);
     const tags = rollStyles(o, previous);
     const assignments = tags.map((tag, i) => (i + 1) + '. ' + tag).join('\n');
     const characters = await H.characterSections(4, {});
@@ -233,7 +193,7 @@ async function generateRainBatch(s, ms, job, previous) {
     // generation starts. Only material preceding the replaced floor is canon.
     const live = H.messages();
     const source = previous ? live.slice(0, previous.floor) : live;
-    if (H.anchorOf(live, true) !== anchor || JSON.stringify(rainStory(source, o.floors)) !== JSON.stringify(story)) {
+    if (H.anchorOf(live) !== anchor || JSON.stringify(rainStory(source, o.floors)) !== JSON.stringify(story)) {
         throw Error('剧情有变化，请再掷一次想些新点子');
     }
     return { id: 'rain-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), cards, tags };
@@ -243,9 +203,9 @@ export async function writeRain(s, ms, job) {
     const batch = await generateRainBatch(s, ms, job);
     if (job.kind === 'rain-preview') return { ok: true, batch, reason: '试写完成，仅供预览' };
     await change(next => {
-        if (!next.rainMode || next.rainPending || H.anchorOf(H.messages(), true) !== H.anchorOf(ms, true)) throw Error('剧情有变化，请再掷一次想些新点子');
+        if (!next.rainMode || next.rainPending || H.anchorOf(H.messages()) !== H.anchorOf(ms)) throw Error('剧情有变化，请再掷一次想些新点子');
         next.rainPending = batch;
-        markRainTurn(next, ms.filter(H.isPlayerSpeech)); next.rainError = '';
+        next.rainLastDrawAt = H.assistantRound(ms); next.rainError = '';
     }, job);
     return { ok: true, reason: '已写好 ' + batch.cards.length + ' 条鬼点子' };
 }
@@ -271,10 +231,7 @@ export async function consumeRain(cue, chatId, generationEpoch, receipt, message
             replyHash: text ? H.hash(text) : null };
         delivered = { ...batch, cards, ...source, at: Date.now() };
         s.rainHistory = [...(s.rainHistory || []), delivered];
-        if (!cue.batch) {
-            s.rainPending = null;
-            markRainTurn(s, H.messages().slice(0, receipt.floor).filter(H.isPlayerSpeech));
-        }
+        if (!cue.batch) s.rainPending = null;
         s.rainError = '';
     }, { chatId, epoch: generationEpoch, deadline: Date.now() + 10000 });
     if (delivered && chatId === H.chatKey() && generationEpoch === epoch) {

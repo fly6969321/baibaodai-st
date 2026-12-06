@@ -85,7 +85,12 @@ await test('仅投主请求；停止、被删的注入保留；成功后重 roll
     assert.ok(retry.some(m => m.content.includes('陌生笔迹'))); assert.equal(calls.length, 2);
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
 });
-await test('第三次玩家发言才调用，并在本次回复前投送', async () => {
+await test('一问一答时，按三个助手回合的间隔投送', async () => {
+    // The previous batch waited several replies for its preset entry. Its late
+    // receipt must not reset the interval, just as with a reserved blind slip.
+    plan.reply = '{"text":"门外的邮差放下一把黄铜钥匙。"}';
+    const overdue = await send('她重新打开门。');
+    assert.ok(overdue.some(m => m.content.includes('黄铜钥匙'))); await reply();
     plan.reply = '{"text":"账本的下一页已经有人替她签过名。"}';
     const count = calls.length;
     await send('第一句'); await reply(); await send('第二句'); await reply();
@@ -228,13 +233,14 @@ await test('每张单独掷标签；全池兜底、整组投送、逐张重掷�
     assert.equal((await app.writeRainNow(here)).ok, false); assert.equal(state().rainPending, null);
     const cards = ['信封里有半张车票', '来客认错了旧姓', '座位上放着两把雨伞', '故人的账单还没结', '寄件时间比约定早一天'];
     plan.reply = JSON.stringify({ cards });
+    env.ctx.chat.push(botMsg('门外的脚步声停了。'));
     const prompt = await send('要见的人到了吗？');
     const written = state().rainPending; assert.deepEqual(written.tags, Array(5).fill('重逢')); assert.deepEqual(written.cards, cards);
     assert.equal(calls.length, count + 4);
     assert.match(calls.at(-1).body.messages[1].content, /每条纸条的标签（按序）】\n1\. 重逢[\s\S]+5\. 重逢/);
     const original = prompt.find(m => cards.every(c => m.content.includes(c))).content;
     assert.match(original, /本轮候选剧情纸条/); await reply();
-    const histories = state().rainHistory.length, cadence = state().rainAt;
+    const histories = state().rainHistory.length, cadence = state().rainLastDrawAt;
     env.ctx.chat.at(-1).mes = '被刷掉的独有结局'; env.ctx.chat.at(-1).extra = { memory: '被刷掉的独有总结' };
     await app.saveRainOptions({ toggleTag: '狗血' }, here);
     const initial = state().turnDelivery;
@@ -258,7 +264,7 @@ await test('每张单独掷标签；全池兜底、整组投送、逐张重掷�
         }
     }
     assert.equal(calls.length, count + 6); assert.equal(state().rainHistory.length, histories + 1);
-    assert.notEqual(state().turnDelivery.key, initial.key); assert.equal(state().rainAt, cadence);
+    assert.notEqual(state().turnDelivery.key, initial.key); assert.equal(state().rainLastDrawAt, cadence);
     assert.deepEqual(state().rainHistory.at(-1).cards, cards.map((_, i) => 'regenerate 的新机会 ' + i));
     await app.saveRainOptions({ auto: false }, here);
     const queued = cards.map((_, i) => '留给下一轮的候选 ' + i);
@@ -323,7 +329,7 @@ await test('独立写手、提示词与参考实际进入请求，试写及停�
     const { normalizeCfg } = await import('../config.js');
     assert.equal(normalizeCfg(cfg).rainPrompt, cfg.rainPrompt);
     assert.equal(normalizeCfg({ rainPrompt: cfg.rainPrompt, rainReference: '写法样例，细节落在票根上。' }).rainPrompt, cfg.rainPrompt);
-    const pending = state().rainPending, history = state().rainHistory, cadence = state().rainAt;
+    const pending = state().rainPending, history = state().rainHistory, cadence = state().rainLastDrawAt;
     const samples = ['试写中的雨折断了窗上的一枝花', '试写中的客人把车钥匙落下了'];
     plan.reply = JSON.stringify({ cards: samples });
     const preview = await app.writeRainNow(here, true); assert.ok(preview.ok, preview.reason);
@@ -332,7 +338,7 @@ await test('独立写手、提示词与参考实际进入请求，试写及停�
     assert.equal(call.body.model, 'writer-independent');
     for (const fragment of ['在一个动作里埋线索。', '写法样例，细节落在票根上。', '恰好 2 个']) assert.ok(call.body.messages[0].content.includes(fragment));
     assert.match(call.body.messages[1].content, /旧信/);
-    assert.deepEqual(state().rainPending, pending); assert.deepEqual(state().rainHistory, history); assert.equal(state().rainAt, cadence);
+    assert.deepEqual(state().rainPending, pending); assert.deepEqual(state().rainHistory, history); assert.equal(state().rainLastDrawAt, cadence);
     let release; delayed = new Promise(r => { release = r; });
     const cancelled = app.writeRainNow(here, true);
     try {
@@ -404,6 +410,7 @@ await test('共享条目关闭时跳过自动写手；宏展开后关闭模块�
     const entry = { content: '保留这段说明。\n{{getvar::director_chime_context}}' };
     env.ctx.chatCompletionSettings = presetWith([{ ...entry, enabled: false }]);
     await app.setRainMode(true, here); await app.saveRainOptions({ every: 1, count: 1 }, here);
+    env.ctx.chat.push(botMsg('等待了一回合。'));
     const disabled = await send('这轮正好到点。'); await reply();
     assert.equal(calls.length, before); assert.ok(!state().rainPending);
     assert.ok(!disabled.some(m => m.content.includes('本轮候选剧情纸条')));
@@ -490,7 +497,7 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
     assert.ok((await app.writeRainNow(here, true)).ok);
     assert.ok(!calls.at(-1).body.messages[1].content.includes(unused));
 });
-await test('538 楼投放后在 540 楼总结隐藏，按真实玩家发言在 548、558 楼按期投送', async () => {
+await test('538 楼投放后在 540 楼总结隐藏，按助手回合在 548、558 楼按期投送', async () => {
     const chat = Array.from({ length: 539 }, (_, i) => i % 2 ? userMsg('发言' + i) : botMsg('回复' + i));
     const floorAnchor = '537:' + H.hash('发言537');
     env.ctx.chat = chat; env.ctx.chatId = 'summary-at-540';
@@ -513,6 +520,7 @@ await test('538 楼投放后在 540 楼总结隐藏，按真实玩家发言在 5
             // Reload the old saved clock after a summary, as on an in-place upgrade.
             Object.assign(env.ctx.chatMetadata.baobaodai, { rainAt: 269, rainAnchor: floorAnchor });
             delete env.ctx.chatMetadata.baobaodai.rainTurnDate;
+            delete env.ctx.chatMetadata.baobaodai.rainLastDrawAt;
             await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
         }
         if (floor === 544) {
@@ -525,5 +533,40 @@ await test('538 楼投放后在 540 楼总结隐藏，按真实玩家发言在 5
     assert.equal(calls.length - start, 2);
     assert.deepEqual(state().rainHistory.map(row => row.floor), [538, 548, 558]);
     assert.ok(!calls[start].body.messages[1].content.includes('玩家发言543'));
+});
+await test('空投与捣蛋在同一组连续角色回复后到期；忽略系统楼和同楼重掷', async () => {
+    const injectedAt = [];
+    for (const rain of [false, true]) {
+        env.ctx.chat = [botMsg('开场'), userMsg('开门'), botMsg('此前已投')];
+        env.ctx.chatId = 'cadence-parity-' + rain;
+        env.ctx.chatMetadata = { baobaodai: {
+            rainMode: rain, lastDrawAt: 1, rainAt: 1, rainAnchor: H.anchorOf(H.messages()),
+            rainTurnDate: String(env.ctx.chat[1].send_date), rainOptions: { auto: true, every: 5, count: 1 },
+            rainHistory: rain ? [{ id: 'old', floor: 2, date: String(env.ctx.chat[2].send_date), cards: ['旧点子'] }] : [],
+        } };
+        await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+        await app.saveCfg({ chimeN: 5, chimeEnabled: true, chimeInjectCount: 1, poolTotalCount: 4, poolPlotOn: true, poolEmotionOn: false });
+        if (!rain) {
+            plan.reply = '剧情|老照片背面多了一行字\n剧情|抽屉里压着半张票根\n剧情|地址末尾涂过一遍\n剧情|名单最后是旧名';
+            const r = await app.buildPool({ confirmed: true, expectedChatId: H.chatKey() }); assert.ok(r.ok, r.reason);
+        }
+        plan.reply = JSON.stringify({ cards: ['壁钟里有一封信'] });
+        const before = calls.length;
+        env.ctx.chat.push(hiddenMsg('角色甲回答'), botMsg('角色乙跟着说'),
+            { ...botMsg('系统通知'), is_system: true, extra: { type: 'generic' } });
+        env.ctx.chat.at(-2).swipes = ['旧回复', '角色乙跟着说'];
+        const early = await send('还有呢？');
+        assert.ok(!early.some(m => m.content.includes('壁钟里有一封信')));
+        assert.equal(state().pool.pending, null);
+        assert.equal(calls.length, before);
+        await reply(); env.ctx.chat.push(botMsg('另一位角色补充'));
+        const due = await send('去看看。');
+        const text = rain ? state().rainPending?.cards[0] : state().activeCards[0]?.hook;
+        assert.ok(text && due.some(m => m.content.includes(text)));
+        assert.equal(calls.length - before, rain ? 1 : 0);
+        await reply();
+        injectedAt.push(rain ? state().rainHistory.at(-1).floor : state().turnDelivery.floor);
+    }
+    assert.deepEqual(injectedAt, [10, 10]);
 });
 console.log(suites.length + ' 组捣蛋叽测试通过');

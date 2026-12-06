@@ -604,6 +604,7 @@ function emptyPoolState(extra) {
         plan: { reply: () => ++attempt === 1 ? 'bad json' : '{"text":"投递员悄悄抽走了最下面的信。"}' } });
     await env.engine.app.setRainMode(true, env.host.chatKey());
     await env.engine.app.saveRainOptions({ every: 1, count: 1 }, env.host.chatKey());
+    env.ctx.chat.push(botMsg('一名陌生人停在门口。')); // The one-assistant-round interval is now due.
     await beginGeneration(env, 'normal', { userText: '刚才谁在门口？' });
     await env.emitter.emit(TYPES.GENERATION_STOPPED);
     T.eq('现写失败没有锁死当前用户锚点', env.state.readState().lastPreparedAnchor, '');

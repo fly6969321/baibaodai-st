@@ -379,7 +379,7 @@ function renderRain(r, changed) {
     $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
     $('dr-rain-format').textContent = JSON.stringify({ cards: formatExamples.slice(0, o.count) }, null, 2);
     renderRainHistory(r.records.rainHistory || [], s.rainHistory || []);
-    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言出 ' + o.count + ' 个点子' : '手动掷骰出点子';
+    $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 个助手回合出 ' + o.count + ' 个点子' : '手动掷骰出点子';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
     renderRainTags(o, blocked);

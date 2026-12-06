@@ -152,7 +152,7 @@ export function readState() {
 export function deliveryForReroll(s, event, ms) {
     const d = s.turnDelivery;
     if (!event.reroll || event.groupFollowup || !d || d.chatId !== event.chatId ||
-        d.anchor !== H.anchorOf(ms, s.rainMode) || !Number.isInteger(d.floor)) return null;
+        d.anchor !== H.anchorOf(ms) || !Number.isInteger(d.floor)) return null;
     const last = ms.at(-1);
     if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
     if (s.rainMode) return isOn('rain') && d.mode === 'rain' ? d : null;
@@ -330,9 +330,34 @@ export function localEdit(fn, expectedChatId) {
     return change(fn, j);
 }
 
+// Old saves stored a player-turn checkpoint. Recover its position in this
+// chat, then count assistant replies before it exactly as the blind pool does.
+export function alignRainClock(s, ms, round = H.assistantRound(ms)) {
+    if (!s.rainMode) return;
+    if (Number.isInteger(s.rainLastDrawAt) && s.rainLastDrawAt >= 0) {
+        s.rainLastDrawAt = Math.min(s.rainLastDrawAt, round);
+        return;
+    }
+    const oldFloor = Number.parseInt(s.rainAnchor, 10);
+    const player = ms[oldFloor];
+    let checkpoint = player && H.anchorOf([player], true) === s.rainAnchor ? oldFloor : -1;
+    if (checkpoint < 0 && s.rainTurnDate) {
+        checkpoint = ms.findIndex(m => H.isPlayerSpeech(m) && String(m.raw?.send_date) === s.rainTurnDate);
+    }
+    const delivery = s.rainHistory?.findLast(row => Number.isInteger(row.floor) && ms[row.floor]?.role === 'assistant'
+        && (!row.date || String(ms[row.floor].raw?.send_date) === row.date));
+    if (delivery) checkpoint = Math.max(checkpoint, delivery.floor);
+    if (checkpoint < 0 && Number.isInteger(s.rainAt)) {
+        const players = ms.filter(H.isPlayerSpeech);
+        checkpoint = s.rainAt === 0 ? (players[0]?.index ?? -1) : (players[s.rainAt - 1]?.index ?? -1);
+    }
+    s.rainLastDrawAt = checkpoint < 0 ? round : H.assistantRound(ms.slice(0, checkpoint));
+}
+
 export async function lifecycle(ms, job) {
     const round = H.assistantRound(ms);
     await change(s => {
+        alignRainClock(s, ms, round);
         if (s.lastDrawAt < 0 || s.lastDrawAt > round) s.lastDrawAt = round;
         if (s.coordAt < 0 || s.coordAt > round) s.coordAt = round;
         // A failed or interrupted main reply may have advanced the assistant round.

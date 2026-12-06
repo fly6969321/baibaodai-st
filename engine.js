@@ -3,7 +3,7 @@ import { config, isOn, usesPool, loadCfg, apiConfig, configured, bindTavern, sav
 import {
     jobs, epoch, bumpEpoch, readState, change, guard, startJob, stop, cancelAll, cancelModule, notify, busy,
     archiveActive, localEdit, lifecycle, setDiagnostic, getDiagnostic, syncVars, CHIME_VAR, COORD_VAR,
-    poolOf, deliveryForReroll, moduleStep, powerChanged,
+    poolOf, deliveryForReroll, moduleStep, powerChanged, alignRainClock,
 } from './state.js';
 import { buildContext } from './context.js';
 import { ask } from './ask.js';
@@ -12,11 +12,11 @@ import {
     maybeAutoPool, retireOutOfScopeCards, realignPoolSource,
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
-import { setRainMode, saveRainOptions, alignRainClock, rainDue, writeRain, rerollRain, settleRainHistory } from './rain.js';
+import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settleRainHistory } from './rain.js';
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.16';
+export const VERSION = '0.8.17';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -90,7 +90,7 @@ async function pipeline(event, job) {
     loadCfg(); await guard(job);
     const ms = H.messages();
     let s = readState();
-    const anchor = H.anchorOf(ms, s.rainMode);
+    const anchor = H.anchorOf(ms);
     if (s.pool.reroll) s = await change(releasePoolReroll, job);
     if (!isOn(s.rainMode ? 'rain' : 'chime') && !isOn('coord')) return;
     const checked = checkChannels(event.type);
@@ -132,15 +132,19 @@ async function pipeline(event, job) {
     s = readState();
     const errors = checked.ok ? [] : [checked.reason];
     let failed = false;
-    if (rain && rainDue(s, ms)) {
-        try { await moduleStep(job, 'rain', j => writeRain(s, ms, j)); }
-        catch (e) {
+    const options = rain ? rainOptions(s) : null;
+    const canDraw = rain ? options.auto && options.tagPool.length && !s.rainPending
+        : chime && !s.paused && !(usesPool(s) && poolOf(s).pending);
+    const lastDraw = rain ? s.rainLastDrawAt : s.lastDrawAt;
+    const interval = rain ? options.every : config.chimeN;
+    if (canDraw && round - lastDraw >= interval) {
+        try {
+            if (rain) await moduleStep(job, 'rain', j => writeRain(s, ms, j));
+            else await moduleStep(job, 'chime', j => draw(s, round, ms, j, false));
+        } catch (e) {
             failed = true; errors.push(e.message);
-            if (isOn('rain')) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
+            if (rain && isOn('rain')) await change(next => { next.rainError = H.cut(e.message, 240); }, job);
         }
-    }
-    if (chime && !s.paused && !(usesPool(s) && poolOf(s).pending) && round - s.lastDrawAt >= config.chimeN) {
-        try { await moduleStep(job, 'chime', j => draw(s, round, ms, j, false)); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job); s = readState();
     if (coord && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
@@ -271,7 +275,7 @@ export async function boot() {
         const round = H.assistantRound(ms);
         await change(s => {
             releasePoolReroll(s);
-            alignRainClock(s, ms);
+            alignRainClock(s, ms, round);
             if (s.lastDrawAt < 0) s.lastDrawAt = round;
             if (s.coordAt < 0) s.coordAt = round;
         }, j);

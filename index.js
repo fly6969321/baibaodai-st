@@ -84,7 +84,7 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
             // Keep a separately queued batch out of continuations and replacement requests.
             if (event.reroll || !current.rain) bindReplayVariable(event, current.rain || { mode: 'rain', prompt: '' });
         } else if (current.replay?.mode === 'pool') bindReplayVariable(event, current.replay);
-        current.anchor = H.anchorOf(H.messages(), state.rainMode);
+        current.anchor = H.anchorOf(H.messages());
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
         current.coordInjectionText = H.getChatVar(COORD_VAR);
