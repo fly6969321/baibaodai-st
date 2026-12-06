@@ -5,7 +5,7 @@ import { mountPanel } from './panel.js';
 import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { moveCardRecords } from './card-records.js';
-import { rainCue, consumeRain } from './rain.js';
+import { rainCue, consumeRain, settleRainHistory } from './rain.js';
 
 const SKIP_TYPES = ['impersonate', 'quiet'];
 const REROLL_TYPES = ['regenerate', 'swipe'];
@@ -204,7 +204,8 @@ async function completeGeneration(stopped) {
         setDiagnostic('本轮最终请求没有包含纸条变量内容；请检查预设条目的启用状态、触发类型和上下文预算。待投纸条已保留。');
     }
     const rainReply = current.rain && H.ctx().chat[delivery.floor];
-    const reportSource = rainReply && { mes: rainReply.mes, is_user: rainReply.is_user, is_system: rainReply.is_system, send_date: rainReply.send_date };
+    const reportSource = rainReply && { mes: rainReply.mes, is_user: rainReply.is_user, is_system: rainReply.is_system,
+        send_date: rainReply.send_date, extra: { ...rainReply.extra } };
     await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
         receipt: ok ? { ...delivery, mode: 'pool' } : null });
     if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
@@ -241,6 +242,9 @@ function register() {
     source.on(types.GENERATE_AFTER_DATA, onGenerationData);
     source.on(types.CHAT_COMPLETION_SETTINGS_READY, onRequestReady);
     source.on(types.MESSAGE_RECEIVED, onReply);
+    const settleHistory = () => settleRainHistory().catch(error => setDiagnostic(error.message));
+    source.on(types.MESSAGE_SENT, settleHistory);
+    source.on(types.MESSAGE_RECEIVED, settleHistory);
     source.on(types.GENERATION_ENDED, onGenerationEnded);
     source.on(types.GENERATION_STOPPED, onGenerationStopped);
     // ENDED 的 emit 不被主流程 await；优先同步读取证据，避免前面的异步

@@ -1,3 +1,5 @@
+import { hash, narrativeText } from './host.js';
+
 // The receipt is scoped to one delivered batch. It is read from the raw reply,
 // since the host intentionally removes HTML comments from narrative excerpts.
 export function reportInstruction(id) {
@@ -22,6 +24,51 @@ function parseReport(message) {
 export function selectionFor(message, batch) {
     const report = parseReport(message);
     return report?.id === batch.id && report.numbers.every(n => n <= batch.cards.length) ? report.numbers : null;
+}
+
+// Prefer the batch-specific receipt. Some models omit it, so newly delivered
+// versions also keep a fingerprint of their visible reply, never the RP text itself.
+export function rainVersionAt(message, candidates) {
+    if (!message || message.is_user || message.is_system || message.extra?.type || Array.isArray(message.extra?.tool_invocations) || !candidates.length) return null;
+    const report = parseReport(message);
+    if (report) return candidates.find(row => row.id === report.id) || null;
+    const text = narrativeText(message);
+    if (!text) return null;
+    const fingerprint = hash(text);
+    const matches = candidates.filter(row => row.replyHash === fingerprint &&
+        (!row.date || !message.send_date || row.date === String(message.send_date)));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+// Only resolve an assistant floor that already has a later real story message.
+// A bare floor number is insufficient evidence after a chat was edited or truncated.
+export function discardedRainIds(chat, history) {
+    const remove = new Set(), byFloor = new Map();
+    if (!Array.isArray(history) || history.length < 2 || !Array.isArray(chat)) return remove;
+    const last = chat.findLastIndex(m => m && !m.is_system && !m.extra?.type && !Array.isArray(m.extra?.tool_invocations)
+        && typeof m.mes === 'string' && m.mes.trim() && m.mes.trim() !== '...');
+    for (const row of history) {
+        if (!Number.isInteger(row.floor) || row.floor < 0 || row.floor >= last) continue;
+        if (!byFloor.has(row.floor)) byFloor.set(row.floor, []);
+        byFloor.get(row.floor).push(row);
+    }
+    for (const [floor, versions] of byFloor) {
+        if (versions.length < 2) continue;
+        const message = chat[floor], kept = rainVersionAt(message, versions);
+        if (!kept) continue;
+        for (const row of versions) {
+            if (row.id !== kept.id && (row.series || row.id) === (kept.series || kept.id)) remove.add(row.id);
+        }
+        // Old plugin versions had no series ID. Tavern's saved alternative replies
+        // can still prove that two deliveries belonged to this very floor.
+        if (!Array.isArray(message.swipes)) continue;
+        for (const [i, mes] of message.swipes.entries()) {
+            if (i === message.swipe_id || typeof mes !== 'string') continue;
+            const other = rainVersionAt({ ...message.swipe_info?.[i], mes }, versions);
+            if (other && other.id !== kept.id) remove.add(other.id);
+        }
+    }
+    return remove;
 }
 
 // A reply can move after deletion. Its send date and batch ID survive that move.

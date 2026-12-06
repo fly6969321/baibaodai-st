@@ -12,11 +12,11 @@ import {
     maybeAutoPool, retireOutOfScopeCards, realignPoolSource,
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
-import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
+import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain, settleRainHistory } from './rain.js';
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.10';
+export const VERSION = '0.8.11';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -258,6 +258,8 @@ export async function boot() {
         if (!key) { notify(); return; }
         archiveCurrent(H.readRawState());
         void loadCardRecords();
+        await settleRainHistory();
+        if (H.chatKey() !== key) return;
         if (!isOn()) { syncVars(readState()); notify(); return; }
         const j = { chatId: key, epoch, deadline: Date.now() + 15000 };
         const ms = H.messages();

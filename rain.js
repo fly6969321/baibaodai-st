@@ -1,11 +1,11 @@
 import * as H from './host.js';
 import { config, isOn } from './config.js';
-import { archiveCurrent } from './card-records.js';
+import { archiveCurrent, currentFile, discardArchivedRain } from './card-records.js';
 import { ask } from './ask.js';
 import { loreExcerpt } from './context.js';
 import { change, guard, localEdit, epoch, notify, rainTexts, rainBatchCue } from './state.js';
 
-import { selectionFor, adoptedGroups, ideaKey, repeatsUsed } from './rain-selection.js';
+import { discardedRainIds, selectionFor, adoptedGroups, ideaKey, repeatsUsed } from './rain-selection.js';
 
 export { rainTexts, rainCue } from './state.js';
 
@@ -231,10 +231,14 @@ export async function consumeRain(cue, chatId, generationEpoch, receipt, message
     await change(s => {
         if (cue.batch ? s.turnDelivery?.key !== cue.key : s.rainPending?.id !== cue.id) return;
         const batch = cue.batch || s.rainPending;
-        s.turnDelivery = { ...receipt, tags: rainTags(batch) };
+        const earlier = cue.batch && s.rainHistory?.findLast(row => row.floor === receipt.floor);
+        const series = (cue.batch && (s.turnDelivery?.series || earlier?.series || earlier?.id)) || batch.id;
+        s.turnDelivery = { ...receipt, series, tags: rainTags(batch) };
         const cards = rainTexts(batch);
         const selected = selectionFor(message, { id: batch.id, cards });
-        const source = { floor: receipt.floor, date: String(message?.send_date ?? ''), selected };
+        const text = H.narrativeText(message);
+        const source = { floor: receipt.floor, date: String(message?.send_date ?? ''), selected, series,
+            replyHash: text ? H.hash(text) : null };
         delivered = { ...batch, cards, ...source, at: Date.now() };
         s.rainHistory = [...(s.rainHistory || []), delivered];
         if (!cue.batch) s.rainPending = null;
@@ -244,4 +248,20 @@ export async function consumeRain(cue, chatId, generationEpoch, receipt, message
         archiveCurrent({ rainHistory: [delivered] });
         notify();
     }
+}
+
+export async function settleRainHistory() {
+    const chatId = H.chatKey();
+    if (!chatId) return;
+    const cardKey = H.cardKey(), file = currentFile();
+    const job = { chatId, cardKey, epoch, deadline: Date.now() + 10000 };
+    const discarded = discardedRainIds(H.ctx().chat, H.readRawState().rainHistory);
+    if (!discarded.size) return;
+    let removed;
+    await change(s => {
+        removed = discardedRainIds(H.ctx().chat, s.rainHistory);
+        if (removed.size) s.rainHistory = s.rainHistory.filter(row => !removed.has(row.id));
+    }, job);
+    discardArchivedRain(removed, cardKey, file);
+    notify();
 }

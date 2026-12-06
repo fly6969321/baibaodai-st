@@ -1,7 +1,7 @@
 import { apiConfig, configured, isOn, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTags, rainTexts } from './rain.js';
 import { t } from './text.js';
-import { activeReports } from './rain-selection.js';
+import { activeReports, rainVersionAt } from './rain-selection.js';
 import { currentFile } from './card-records.js';
 import { ctx } from './host.js';
 import { createTavernUI } from './panel-tavern.js';
@@ -314,6 +314,14 @@ function rainLines(batch) {
 
 let rainHistoryLimit = 8;
 
+function rainFloorLabel(batch) {
+    return Number.isInteger(batch?.floor) && batch.floor >= 0 ? batch.floor + ' 楼 · ' : '';
+}
+
+function pickedLabel(numbers) {
+    return '已选用第 ' + numbers.join('、') + ' 条';
+}
+
 function renderRainHistory(history, localHistory) {
     const host = $('dr-rain-history');
     const visible = history.slice(-rainHistoryLimit).reverse();
@@ -329,8 +337,8 @@ function renderRainHistory(history, localHistory) {
         const lines = rainLines(batch);
         const selected = batch.selected;
         item.dataset.id = batch.id; item.open = open.has(batch.id);
-        const status = !Array.isArray(selected) ? '未回报' : selected.length ? '选用 ' + selected.join('、') : '全部暂缓';
-        title.textContent = ([...new Set(rainTags(batch))].join('、') || '纸条') + ' · ' + status
+        const status = !Array.isArray(selected) ? '未回报' : selected.length ? pickedLabel(selected) : '全部暂缓';
+        title.textContent = rainFloorLabel(batch) + status + ' · ' + ([...new Set(rainTags(batch))].join('、') || '纸条')
             + (!localIds.has(batch.id) && batch.file ? '（同卡其他聊天）'
                 : Array.isArray(selected) && !live.has(batch.id) ? '（非当前回复）' : '');
         lines.forEach((line, i) => {
@@ -379,7 +387,9 @@ function renderRain(r, changed) {
     $('dr-rain-options-save').disabled = blocked;
     $('dr-rain-write').disabled = !canWrite || !!s.rainPending;
     $('dr-rain-withdraw').hidden = !s.rainPending;
-    const last = s.rainPending || s.rainHistory?.at(-1);
+    const chat = ctx().chat || [], tail = chat.length - 1;
+    const showing = rainVersionAt(chat[tail], (s.rainHistory || []).filter(batch => batch.floor === tail));
+    const last = s.rainPending || showing || s.rainHistory?.at(-1);
     if ($('dr-rain-result').dataset.id !== (last?.id || '')) $('dr-rain-reveal').open = false;
     $('dr-rain-result').dataset.id = last?.id || '';
     $('dr-rain-result').hidden = !last;
@@ -390,8 +400,9 @@ function renderRain(r, changed) {
         : !o.tagPool.length ? '标签池为空，请先添加一个标签' : '';
     roll.hidden = !roll.textContent;
     $('dr-rain-caption').textContent = recent ? '掷中 · ' + recent : '掷中结果';
-    $('dr-rain-delivery').textContent = (s.rainPending ? '待投 ' : '上次已投 ') + lines.length + ' 条';
-    $('dr-rain-text').textContent = lines.join('\n\n');
+    $('dr-rain-delivery').textContent = s.rainPending ? '待投 ' + lines.length + ' 条'
+        : rainFloorLabel(last) + (last?.selected?.length ? pickedLabel(last.selected) : '已投 ' + lines.length + ' 条');
+    $('dr-rain-text').textContent = lines.map((line, i) => last.selected?.includes(i + 1) ? '✓ 已选用 · ' + line : line).join('\n\n');
     const channelNote = s.rainMode && isOn('rain', r.cfg) && !r.channels.chime
         ? '投送需在对话补全预设中启用含 {{getvar::director_chime_context}} 的 system 条目。' : '';
     $('dr-rain-error').textContent = [s.rainError, channelNote].filter(Boolean).join(' · ');
