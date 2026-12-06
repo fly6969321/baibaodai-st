@@ -152,7 +152,7 @@ export function readState() {
 export function deliveryForReroll(s, event, ms) {
     const d = s.turnDelivery;
     if (!event.reroll || event.groupFollowup || !d || d.chatId !== event.chatId ||
-        d.anchor !== H.anchorOf(ms) || !Number.isInteger(d.floor)) return null;
+        d.anchor !== H.anchorOf(ms, s.rainMode) || !Number.isInteger(d.floor)) return null;
     const last = ms.at(-1);
     if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
     if (s.rainMode) return isOn('rain') && d.mode === 'rain' ? d : null;

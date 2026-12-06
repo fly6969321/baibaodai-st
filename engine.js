@@ -12,11 +12,11 @@ import {
     maybeAutoPool, retireOutOfScopeCards, realignPoolSource,
 } from './pool.js';
 import { listModels as relayListModels, directAvailable } from './relay.js';
-import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain, settleRainHistory } from './rain.js';
+import { setRainMode, saveRainOptions, alignRainClock, rainDue, writeRain, rerollRain, settleRainHistory } from './rain.js';
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.15';
+export const VERSION = '0.8.16';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -88,8 +88,9 @@ async function coordinator(s, round, ms, job, extra) {
 
 async function pipeline(event, job) {
     loadCfg(); await guard(job);
-    const ms = H.messages(), anchor = H.anchorOf(ms);
+    const ms = H.messages();
     let s = readState();
+    const anchor = H.anchorOf(ms, s.rainMode);
     if (s.pool.reroll) s = await change(releasePoolReroll, job);
     if (!isOn(s.rainMode ? 'rain' : 'chime') && !isOn('coord')) return;
     const checked = checkChannels(event.type);
@@ -260,13 +261,17 @@ export async function boot() {
         void loadCardRecords();
         await settleRainHistory();
         if (H.chatKey() !== key) return;
-        if (!isOn()) { syncVars(readState()); notify(); return; }
         const j = { chatId: key, epoch, deadline: Date.now() + 15000 };
+        if (!isOn()) {
+            if (readState().rainMode) await change(s => alignRainClock(s, H.messages()), j);
+            syncVars(readState()); notify(); return;
+        }
         const ms = H.messages();
         await validatePoolSource(j, ms);
         const round = H.assistantRound(ms);
         await change(s => {
             releasePoolReroll(s);
+            alignRainClock(s, ms);
             if (s.lastDrawAt < 0) s.lastDrawAt = round;
             if (s.coordAt < 0) s.coordAt = round;
         }, j);
@@ -295,7 +300,7 @@ export function invalidateGrounding(index) {
         s.coordText = ''; s.lastPreparedAnchor = '';
         if (s.rainMode) {
             s.rainPending = null; s.rainError = '';
-            s.rainAt = Math.min(s.rainAt ?? 0, H.liveMessages(H.messages()).filter(m => m.role === 'user').length);
+            alignRainClock(s, H.messages());
         }
     });
 }

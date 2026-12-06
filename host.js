@@ -182,8 +182,12 @@ export function liveMessages(ms) {
 }
 
 // 消息没有稳定 id，只有数组下标；锚点用「最后一条用户楼的下标+正文指纹」
-export function anchorOf(ms) {
-    const user = ms.filter(m => m.role === 'user' && !m.hidden).pop();
+export function isPlayerSpeech(m) {
+    return m.role === 'user' && !!m.text && !m.raw?.extra?.type && !Array.isArray(m.raw?.extra?.tool_invocations);
+}
+
+export function anchorOf(ms, includeHiddenPlayers = false) {
+    const user = ms.findLast(m => includeHiddenPlayers ? isPlayerSpeech(m) : m.role === 'user' && !m.hidden);
     return user ? user.index + ':' + hash(user.text) : '';
 }
 

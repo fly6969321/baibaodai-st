@@ -490,4 +490,40 @@ await test('按实际回复编号记录选用，重刷不串楼，最近八组�
     assert.ok((await app.writeRainNow(here, true)).ok);
     assert.ok(!calls.at(-1).body.messages[1].content.includes(unused));
 });
+await test('538 楼投放后在 540 楼总结隐藏，按真实玩家发言在 548、558 楼按期投送', async () => {
+    const chat = Array.from({ length: 539 }, (_, i) => i % 2 ? userMsg('发言' + i) : botMsg('回复' + i));
+    const floorAnchor = '537:' + H.hash('发言537');
+    env.ctx.chat = chat; env.ctx.chatId = 'summary-at-540';
+    env.ctx.chatMetadata = { baobaodai: {
+        rainMode: true, rainOptions: { auto: true, every: 5, count: 1 },
+        rainAt: 269, rainAnchor: floorAnchor, rainHistory: [{ id: 'rain-538', floor: 538, cards: ['已投'] }],
+    } };
+    env.ctx.chatCompletionSettings = presetWith(BOTH_ENTRIES);
+    await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+    const start = calls.length;
+    plan.reply = () => JSON.stringify({ cards: ['新线索' + calls.length] });
+    for (let floor = 540; floor <= 558; floor += 2) {
+        const payload = await send('玩家发言' + (floor - 1));
+        const due = floor === 548 || floor === 558;
+        assert.equal(payload.some(m => m.content.includes('<!--jiji-pick:')), due, '回复楼 ' + floor);
+        await reply();
+        if (floor === 540) {
+            chat.slice(0, 539).forEach(m => { m.is_system = true; });
+            chat[540].extra = { memory: '只保留这段总结' };
+            // Reload the old saved clock after a summary, as on an in-place upgrade.
+            Object.assign(env.ctx.chatMetadata.baobaodai, { rainAt: 269, rainAnchor: floorAnchor });
+            delete env.ctx.chatMetadata.baobaodai.rainTurnDate;
+            await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+        }
+        if (floor === 544) {
+            await beginGeneration(env, 'continue'); await env.emitter.emit(TYPES.GENERATION_STOPPED);
+            await beginGeneration(env, 'swipe'); await env.emitter.emit(TYPES.GENERATION_STOPPED);
+            // Another summarizer hides the last two player turns. They still count.
+            chat[541].is_system = chat[543].is_system = true;
+        }
+    }
+    assert.equal(calls.length - start, 2);
+    assert.deepEqual(state().rainHistory.map(row => row.floor), [538, 548, 558]);
+    assert.ok(!calls[start].body.messages[1].content.includes('玩家发言543'));
+});
 console.log(suites.length + ' 组捣蛋叽测试通过');
