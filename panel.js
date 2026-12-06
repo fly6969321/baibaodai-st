@@ -324,7 +324,7 @@ function renderRainIdeas(body, batch) {
         if (i) body.append('\n\n');
         body.append(line.trimEnd());
         if (!batch.selected?.includes(i + 1)) return;
-        const mark = document.createElement('strong');
+        const mark = document.createElement('small');
         mark.className = 'dr-picked';
         mark.textContent = '已选用 ✅';
         body.append('\u00a0', mark);
