@@ -56,6 +56,13 @@ export function writeRawState(next) {
     c.saveMetadataDebounced();
 }
 
+export function cardKey() {
+    const c = ctx();
+    if (c.groupId != null || c.characterId == null || !chatKey()) return null;
+    const avatar = c.characters?.[c.characterId]?.avatar;
+    return avatar ? 'card:' + avatar : null;
+}
+
 export function chatKey() {
     const c = ctx();
     const id = c.getCurrentChatId ? c.getCurrentChatId() : c.chatId;

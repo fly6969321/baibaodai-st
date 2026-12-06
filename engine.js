@@ -14,7 +14,9 @@ import {
 import { listModels as relayListModels, directAvailable } from './relay.js';
 import { setRainMode, saveRainOptions, rainDue, writeRain, rerollRain } from './rain.js';
 
-export const VERSION = '0.8.9';
+import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
+
+export const VERSION = '0.8.10';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -241,8 +243,9 @@ function manualRainJob(chatId) {
 export function snapshot() {
     const chatId = H.chatKey();
     const writing = Array.from(jobs).find(job => !job.cancelled && job.chatId === chatId && job.rainRoll);
+    const state = readState();
     return {
-        version: VERSION, cfg: H.clone(config), state: readState(), chatId, rainRoll: writing?.rainRoll,
+        version: VERSION, cfg: H.clone(config), state, chatId, cardKey: H.cardKey(), records: H.clone(cardRecords(state)), rainRoll: writing?.rainRoll,
         rainManualBusy: !!manualRainJob(chatId),
         channels: checkChannels(), diagnostic: getDiagnostic(), configFault: faultText(), busy: busy(),
     };
@@ -253,6 +256,8 @@ export async function boot() {
         loadCfg();
         const key = H.chatKey();
         if (!key) { notify(); return; }
+        archiveCurrent(H.readRawState());
+        void loadCardRecords();
         if (!isOn()) { syncVars(readState()); notify(); return; }
         const j = { chatId: key, epoch, deadline: Date.now() + 15000 };
         const ms = H.messages();

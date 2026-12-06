@@ -51,8 +51,10 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
     on(input, 'input', resizeInput);
     let shownTurns = -1;
     function render(r) {
-        if (context !== r.chatId) {
-            close(); input.value = ''; sending = null; drawn = ''; context = r.chatId;
+        const key = JSON.stringify([r.cardKey, r.chatId]);
+        if (context !== key) {
+            if (!r.chatId) close();
+            input.value = ''; sending = null; drawn = ''; context = key;
             msg('dr-chat-status', ''); msg('dr-chat-config-msg', '');
             modelRequest++; $('dr-chat-model-list').replaceChildren(); $('dr-chat-model-list').hidden = true;
         }
@@ -61,7 +63,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         $('dr-chat-connection').hidden = $('dr-chat-reuse').checked;
         $('dr-chat-send').disabled = !isOn('coord', r.cfg) || !r.chatId || !!sending;
         if (!dialog.open) return;
-        const turns = r.state.dingTurns || [], sig = JSON.stringify([turns, sending?.text]);
+        const turns = r.records.dingTurns || [], sig = JSON.stringify([turns, sending?.text]);
         $('dr-chat-empty').hidden = turns.length > 0 || !!sending;
         if (sig !== drawn) {
             const opening = drawn === '';
@@ -128,7 +130,7 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
     on($('dr-chat-form'), 'submit', async e => {
         e.preventDefault();
         if (sending || !input.value.trim() || !getChat() || !isOn('coord', app().snapshot().cfg)) return;
-        const request = { chatId: getChat(), text: input.value.trim(), priorCount: app().snapshot().state.dingTurns?.length || 0 };
+        const request = { chatId: getChat(), text: input.value.trim(), priorCount: app().snapshot().records.dingTurns?.length || 0 };
         sending = request; input.value = ''; resizeInput();
         render(app().snapshot()); msg('dr-chat-status', '弹幕叽正在回复…');
         try {

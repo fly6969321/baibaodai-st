@@ -1,5 +1,6 @@
 import * as H from './host.js';
 import { config, isOn } from './config.js';
+import { archiveCurrent } from './card-records.js';
 import { ask } from './ask.js';
 import { loreExcerpt } from './context.js';
 import { change, guard, localEdit, epoch, notify, rainTexts, rainBatchCue } from './state.js';
@@ -226,6 +227,7 @@ export async function rerollRain(s, ms, job, previous) {
 
 export async function consumeRain(cue, chatId, generationEpoch, receipt, message) {
     if (chatId !== H.chatKey() || generationEpoch !== epoch) return;
+    let delivered;
     await change(s => {
         if (cue.batch ? s.turnDelivery?.key !== cue.key : s.rainPending?.id !== cue.id) return;
         const batch = cue.batch || s.rainPending;
@@ -233,8 +235,13 @@ export async function consumeRain(cue, chatId, generationEpoch, receipt, message
         const cards = rainTexts(batch);
         const selected = selectionFor(message, { id: batch.id, cards });
         const source = { floor: receipt.floor, date: String(message?.send_date ?? ''), selected };
-        s.rainHistory = [...(s.rainHistory || []), { ...batch, cards, ...source }];
+        delivered = { ...batch, cards, ...source, at: Date.now() };
+        s.rainHistory = [...(s.rainHistory || []), delivered];
         if (!cue.batch) s.rainPending = null;
         s.rainError = '';
     }, { chatId, epoch: generationEpoch, deadline: Date.now() + 10000 });
+    if (delivered && chatId === H.chatKey() && generationEpoch === epoch) {
+        archiveCurrent({ rainHistory: [delivered] });
+        notify();
+    }
 }

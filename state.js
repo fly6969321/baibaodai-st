@@ -232,7 +232,7 @@ function sameState(a, b) {
 
 export async function scope(job) {
     const key = H.chatKey();
-    if (!key || (job && (job.epoch !== epoch || String(key) !== String(job.chatId)))) throw Error('聊天已切换，已丢弃旧任务');
+    if (!key || (job && (job.epoch !== epoch || String(key) !== String(job.chatId) || (job.cardKey && job.cardKey !== H.cardKey())))) throw Error('聊天已切换，已丢弃旧任务');
     return key;
 }
 
@@ -272,7 +272,7 @@ export async function startJob(kind, generationId) {
     checkPower(module);
     const j = createJob({
         module, connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
-        kind, chatId: key, epoch, generationId: generationId || '', cancelled: false,
+        kind, chatId: key, cardKey: H.cardKey(), epoch, generationId: generationId || '', cancelled: false,
         deadline: Date.now() + config.prepareTimeout * 1000,
     });
     jobs.add(j); notify(); return j;
@@ -295,7 +295,7 @@ function createJob(fields) {
 export async function moduleStep(parent, module, run) {
     checkPower(module);
     await guard(parent);
-    const step = createJob({ kind: parent.kind, module, chatId: parent.chatId, epoch: parent.epoch,
+    const step = createJob({ kind: parent.kind, module, chatId: parent.chatId, cardKey: parent.cardKey, epoch: parent.epoch,
         generationId: parent.generationId, connections: parent.connections, deadline: parent.deadline });
     const abort = () => stop(step);
     if (parent.signal.aborted || !isOn(module)) throw Error('任务已取消');

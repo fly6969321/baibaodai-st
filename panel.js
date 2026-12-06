@@ -2,6 +2,7 @@ import { apiConfig, configured, isOn, usesPool } from './config.js';
 import { STYLE_GROUPS, rainOptions, rainTags, rainTexts } from './rain.js';
 import { t } from './text.js';
 import { activeReports } from './rain-selection.js';
+import { currentFile } from './card-records.js';
 import { ctx } from './host.js';
 import { createTavernUI } from './panel-tavern.js';
 import { createChatUI } from './panel-chat.js';
@@ -14,6 +15,7 @@ let cleanups = [], disposed = false, refreshId = 0, currentChat = null, snap = n
 const dirty = new Set(), inputRevision = new Map();
 let pending = 0, poll = null, pollCount = 0;
 const powerIntents = new Map();
+let currentCard = null;
 let previousMode = null;
 let resetConfirmationChat = null, repairArmed = false;
 let realignConfirmation = null, realignRequestId = 0;
@@ -312,11 +314,12 @@ function rainLines(batch) {
 
 let rainHistoryLimit = 8;
 
-function renderRainHistory(history) {
+function renderRainHistory(history, localHistory) {
     const host = $('dr-rain-history');
     const visible = history.slice(-rainHistoryLimit).reverse();
-    const live = activeReports(ctx().chat || [], visible.filter(batch => Array.isArray(batch.selected)));
-    const signature = JSON.stringify([history.length, visible.map(batch => [batch.id, batch.selected, live.has(batch.id)])]);
+    const localIds = new Set(localHistory.map(batch => batch.id));
+    const live = activeReports(ctx().chat || [], visible.filter(batch => localIds.has(batch.id) && Array.isArray(batch.selected)));
+    const signature = JSON.stringify([currentCard, currentFile(), history.length, visible.map(batch => [batch.id, batch.selected, live.has(batch.id)])]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     const open = new Set(Array.from(host.querySelectorAll('details[open]'), item => item.dataset.id));
@@ -328,7 +331,8 @@ function renderRainHistory(history) {
         item.dataset.id = batch.id; item.open = open.has(batch.id);
         const status = !Array.isArray(selected) ? '未回报' : selected.length ? '选用 ' + selected.join('、') : '全部暂缓';
         title.textContent = ([...new Set(rainTags(batch))].join('、') || '纸条') + ' · ' + status
-            + (Array.isArray(selected) && !live.has(batch.id) ? '（非当前回复）' : '');
+            + (!localIds.has(batch.id) && batch.file ? '（同卡其他聊天）'
+                : Array.isArray(selected) && !live.has(batch.id) ? '（非当前回复）' : '');
         lines.forEach((line, i) => {
             if (i) body.append('\n\n');
             if (selected?.includes(i + 1)) {
@@ -342,10 +346,10 @@ function renderRainHistory(history) {
     if (history.length > visible.length) {
         const more = document.createElement('button');
         more.type = 'button'; more.className = 'dr-btn sm'; more.textContent = '查看更早的投放';
-        more.onclick = () => { rainHistoryLimit += 8; renderRainHistory(app().snapshot().state.rainHistory || []); };
+        more.onclick = () => { rainHistoryLimit += 8; renderRainHistory(history, localHistory); };
         host.appendChild(more);
     }
-    if (!history.length) host.textContent = '这局还没投过鬼点子。';
+    if (!history.length) host.textContent = '还没有投放记录。';
 }
 
 function renderRain(r, changed) {
@@ -366,7 +370,7 @@ function renderRain(r, changed) {
     $('dr-rain-stop').hidden = !r.rainManualBusy;
     $('dr-rain-format-label').textContent = '查看返回格式（' + o.count + ' 条）';
     $('dr-rain-format').textContent = JSON.stringify({ cards: formatExamples.slice(0, o.count) }, null, 2);
-    renderRainHistory(s.rainHistory || []);
+    renderRainHistory(r.records.rainHistory || [], s.rainHistory || []);
     $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 次发言出 ' + o.count + ' 个点子' : '手动掷骰出点子';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
@@ -428,7 +432,8 @@ async function togglePower(button) {
 }
 
 function render(r) {
-    const s = r.state, c = r.cfg, changed = currentChat !== r.chatId;
+    const s = r.state, c = r.cfg, changed = currentChat !== r.chatId || currentCard !== r.cardKey;
+    currentCard = r.cardKey;
     if (changed) {
         relayUI.resetEditors();
         for (const kind of ['chime', 'coord', 'rain']) relayUI.invalidateModels(kind, false);

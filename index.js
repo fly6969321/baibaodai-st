@@ -4,6 +4,7 @@ import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, rebo
 import { mountPanel } from './panel.js';
 import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
+import { moveCardRecords } from './card-records.js';
 import { rainCue, consumeRain } from './rain.js';
 
 const SKIP_TYPES = ['impersonate', 'quiet'];
@@ -256,6 +257,8 @@ function register() {
     if (types.MESSAGE_SWIPED) source.on(types.MESSAGE_SWIPED, notify);
     if (types.GROUP_WRAPPER_STARTED) source.on(types.GROUP_WRAPPER_STARTED, () => { groupTurn = { seen: 0 }; });
     if (types.GROUP_WRAPPER_FINISHED) source.on(types.GROUP_WRAPPER_FINISHED, () => { groupTurn = null; });
+    if (types.CHARACTER_RENAMED) source.on(types.CHARACTER_RENAMED, moveCardRecords);
+    if (types.CHARACTER_DELETED) source.on(types.CHARACTER_DELETED, data => moveCardRecords(data?.character?.avatar));
     source.on(types.CHAT_CHANGED, () => {
         releaseReplayVariable();
         active = null; groupTurn = null; grounding.clear();

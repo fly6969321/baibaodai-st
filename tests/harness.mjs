@@ -167,6 +167,7 @@ export function installFetch(plan) {
     plan = plan || {};
     globalThis.fetch = async (url, options) => {
         const u = String(url);
+        if (u === '/api/characters/chats') return { ok: true, json: async () => [] };
         const body = options && options.body ? JSON.parse(options.body) : null;
         calls.push({ url: u, body, headers: (options && options.headers) || {} });
         const backend = u.indexOf('/api/backends/') === 0;
