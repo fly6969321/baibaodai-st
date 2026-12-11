@@ -2,7 +2,7 @@ import { isOn } from './config.js';
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION, checkChannels } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable } from './state.js';
+import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable, validRainReplay } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { moveCardRecords } from './card-records.js';
 import { rainCue, consumeRain, settleRainHistory } from './rain.js';
@@ -11,6 +11,7 @@ const SKIP_TYPES = ['impersonate', 'quiet'];
 const REROLL_TYPES = ['regenerate', 'swipe'];
 
 let active = null;
+let settling = Promise.resolve();
 let groupTurn = null;
 const grounding = new Map();
 
@@ -37,6 +38,10 @@ async function onBeforeGeneration(type, _params, dryRun) {
     // 预设编辑器点 token 预览也会走生成流程；不挡住就是每次预览白烧一次付费接口
     if (dryRun) return;
     if (SKIP_TYPES.indexOf(type) >= 0) return;
+    // Tavern can unlock the swipe button before the previous delivery is saved.
+    const initialChat = H.chatKey();
+    await settling;
+    if (initialChat !== H.chatKey()) return;
     releaseReplayVariable();
     if (active && (active.ended || !isOn())) {
         const previous = active;
@@ -47,11 +52,16 @@ async function onBeforeGeneration(type, _params, dryRun) {
     const chatId = H.chatKey();
     if (!chatId || !isOn()) return;
     if (groupTurn) groupTurn.seen++;
+    const reroll = REROLL_TYPES.includes(type);
+    const chat = H.ctx().chat;
     const event = {
         chatId,
         generationId: newGenerationId(),
         type: type || 'normal',
-        reroll: REROLL_TYPES.indexOf(type) >= 0,
+        reroll,
+        // Regenerate removes the reply before the interceptor. Adjacent
+        // character replies may share a player anchor, so capture the floor now.
+        targetFloor: reroll ? chat.length - (chat.at(-1)?.is_user ? 0 : 1) : undefined,
         continuation: type === 'continue',
         groupFollowup: !!(groupTurn && groupTurn.seen > 1),
     };
@@ -68,23 +78,31 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
     const previousStream = H.streamStatus();
     current.previousStream = previousStream && previousStream.processor;
     current.preparing = (async () => {
+        // Some frontends delete the last reply and request a normal generation.
+        // Detect replacement only after any new player message has entered chat.
+        const ms = H.messages(), before = readState(), event = current.event;
+        const lastDelivery = before.turnDelivery;
+        if (event.type === 'normal' && lastDelivery?.floor === ms.length) {
+            const replacement = { ...event, reroll: true, targetFloor: ms.length };
+            if (deliveryForReroll(before, replacement, ms) === lastDelivery) Object.assign(event, replacement);
+        }
         // A failed/cancelled replacement must never pick up a manual cue
         // queued for the next turn, even when the preparation deadline wins.
-        const previous = current.event.reroll && deliveryForReroll(readState(), current.event, H.messages());
+        const previous = event.reroll && deliveryForReroll(before, event, ms);
         try { current.replay = await prepare(current.event); } catch (_) {}
         if (!current.replay && previous) current.replay = { mode: previous.mode, key: previous.key, prompt: '' };
         if (active !== current || current.chatId !== H.chatKey()) return;
-        const state = readState(), event = current.event;
+        const state = readState();
         current.storyModule = state.rainMode ? 'rain' : 'chime';
         if (state.rainMode) {
-            if (!event.continuation && !event.groupFollowup && checkChannels(event.type).chime) {
+            if (!event.continuation && checkChannels(event.type).chime) {
                 if (!event.reroll) current.rain = rainCue(state);
                 else if (current.replay?.mode === 'rain' && current.replay.batch) current.rain = current.replay;
             }
             // Keep a separately queued batch out of continuations and replacement requests.
             if (event.reroll || !current.rain) bindReplayVariable(event, current.rain || { mode: 'rain', prompt: '' });
         } else if (current.replay?.mode === 'pool') bindReplayVariable(event, current.replay);
-        current.anchor = H.anchorOf(H.messages());
+        current.anchor = H.anchorOf(H.messages(), true);
         current.baseline = H.replyBaseline();
         current.injectionText = H.getChatVar(CHIME_VAR);
         current.coordInjectionText = H.getChatVar(COORD_VAR);
@@ -140,7 +158,7 @@ function onRequestReady(data) {
     current.request = data;
     const rain = current.rain;
     const rainLive = rain && isOn('rain') && state.rainMode && checkChannels(current.event.type).chime &&
-        (rain.batch ? state.turnDelivery?.key === rain.key : state.rainPending?.id === rain.id);
+        (rain.batch ? validRainReplay(state, rain) : state.rainPending?.id === rain.id);
     if (pending && (!rainLive || pending.id !== rain.id)) removeExpansion(data.messages, pending.prompt);
     if (!isOn(current.storyModule) || (current.storyModule === 'rain' ? !rainLive : state.rainMode)) {
         removeExpansion(data.messages, current.injectionText);
@@ -206,15 +224,18 @@ async function completeGeneration(stopped) {
     const rainReply = current.rain && H.ctx().chat[delivery.floor];
     const reportSource = rainReply && { mes: rainReply.mes, is_user: rainReply.is_user, is_system: rainReply.is_system,
         send_date: rainReply.send_date, extra: { ...rainReply.extra } };
-    await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
-        receipt: ok ? { ...delivery, mode: 'pool' } : null });
-    if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
-        await consumeRain(current.rain, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain' }, reportSource);
-    }
-    if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
-        await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
-    }
-    if (current.chatId === H.chatKey()) remember(true);
+    settling = (async () => {
+        await finish({ chatId: current.chatId, generationId: current.generationId, ok, verifiedInjection, partial, reason,
+            receipt: ok ? { ...delivery, mode: 'pool' } : null });
+        if (hasReply && current.rain && H.promptContainsText(current.request?.messages, current.rain.prompt)) {
+            await consumeRain(current.rain, current.chatId, current.cueEpoch, { ...delivery, mode: 'rain' }, reportSource);
+        }
+        if (hasReply && current.chatCue?.scope === 'once' && H.promptContainsText(current.request?.messages, current.chatCue.prompt)) {
+            await consumeChatCue(current.chatCue.id, current.chatId, current.cueEpoch);
+        }
+        if (current.chatId === H.chatKey()) remember(true);
+    })().catch(e => setDiagnostic(e.message || e));
+    return settling;
 }
 
 function onGenerationEnded() { return completeGeneration(false); }

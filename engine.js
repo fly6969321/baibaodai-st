@@ -16,7 +16,7 @@ import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settl
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.17';
+export const VERSION = '0.8.18';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -103,17 +103,23 @@ async function pipeline(event, job) {
     const chime = !rain && checked.chime, coord = checked.coord;
     if (chime) await validatePoolSource(job, ms);
     s = readState();
-    if (s.turnDelivery && s.turnDelivery.anchor !== anchor) {
+    if (!event.reroll && s.turnDelivery && s.turnDelivery.anchor !== anchor && s.turnDelivery.anchor !== H.anchorOf(ms, true)) {
         s = await change(next => { next.turnDelivery = null; }, job);
     }
-    const replay = (chime || rain) && deliveryForReroll(s, event, ms);
+    let replay = (chime || rain) && deliveryForReroll(s, event, ms);
     if (!rain && !replay) await bindPool(job, chime);
     if (event.reroll) {
-        await change(next => {
+        const o = rain && rainOptions(s);
+        const extra = !replay && o?.auto && o.rerollEveryFloor && o.tagPool.length && !event.groupFollowup
+            && event.targetFloor > 0 && (ms.length === event.targetFloor || ms.at(-1)?.index === event.targetFloor);
+        s = await change(next => {
             next.rerolls = next.rerollAnchor === anchor ? next.rerolls + 1 : 1;
             next.rerollAnchor = anchor;
             next.ngSuggested = next.rerolls >= 3;
+            if (extra) next.rainTarget = { mode: 'rain', chatId: event.chatId, key: event.generationId,
+                floor: event.targetFloor, anchor: H.anchorOf(ms, true), extra: true };
         }, job);
+        if (extra) replay = s.rainTarget;
         if (!replay) return;
         try {
             const replacement = rain
@@ -127,8 +133,10 @@ async function pipeline(event, job) {
             return { mode: replay.mode, key: replay.key, prompt: '' };
         }
     }
-    if (event.continuation || event.groupFollowup || !anchor || s.lastPreparedAnchor === anchor) return;
-    let round = await lifecycle(ms, job);
+    if (event.continuation || (event.groupFollowup && !rain) || !ms.length) return;
+    const round = H.assistantRound(ms);
+    if (s.lastPreparedAnchor === anchor && s.lastPreparedRound === round) return;
+    await lifecycle(ms, job);
     s = readState();
     const errors = checked.ok ? [] : [checked.reason];
     let failed = false;
@@ -137,7 +145,14 @@ async function pipeline(event, job) {
         : chime && !s.paused && !(usesPool(s) && poolOf(s).pending);
     const lastDraw = rain ? s.rainLastDrawAt : s.lastDrawAt;
     const interval = rain ? options.every : config.chimeN;
-    if (canDraw && round - lastDraw >= interval) {
+    const due = canDraw && round - lastDraw >= interval;
+    if (rain && (due || s.rainPending)) {
+        s = await change(next => {
+            next.rainTarget = { mode: 'rain', chatId: event.chatId, key: event.generationId, floor: ms.length,
+                anchor: H.anchorOf(ms, true), round, clock: due ? lastDraw : null, pendingId: next.rainPending?.id || null };
+        }, job);
+    }
+    if (due) {
         try {
             if (rain) await moduleStep(job, 'rain', j => writeRain(s, ms, j));
             else await moduleStep(job, 'chime', j => draw(s, round, ms, j, false));
@@ -147,13 +162,17 @@ async function pipeline(event, job) {
         }
     }
     await guard(job); s = readState();
-    if (coord && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
+    if (coord && !event.groupFollowup && anchor && s.lastPreparedAnchor !== anchor
+        && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
         try { await moduleStep(job, 'coord', j => coordinator(s, round, ms, j)); } catch (e) { failed = true; errors.push(e.message); }
     }
     await guard(job);
     await change(next => {
         // A failed selection must remain retryable for the same user message.
-        if (!failed) next.lastPreparedAnchor = anchor;
+        if (!failed) {
+            next.lastPreparedAnchor = anchor;
+            next.lastPreparedRound = round;
+        }
         next.rerolls = 0; next.ngSuggested = false;
     }, job);
     setDiagnostic(errors.length ? errors.join('；') : '');
@@ -299,6 +318,7 @@ export function onChatChanged() {
 export function invalidateGrounding(index) {
     return localEdit(s => {
         if (s.turnDelivery && (index == null || index < s.turnDelivery.floor)) s.turnDelivery = null;
+        if (s.rainTarget && (index == null || index < s.rainTarget.floor)) s.rainTarget = null;
         archiveActive(s, 'invalidated');
         s.activeCards = []; s.floatStage = 'done'; s.floatCard = null;
         s.coordText = ''; s.lastPreparedAnchor = '';
@@ -340,7 +360,10 @@ export const app = {
         const job = manualRainJob(expected);
         if (job) { stop(job); notify(); }
     },
-    withdrawRain: expected => localEdit(s => { s.rainPending = null; s.rainError = ''; }, expected),
+    withdrawRain: expected => localEdit(s => {
+        if (s.rainPending && s.rainTarget?.pendingId === s.rainPending.id) s.rainTarget = null;
+        s.rainPending = null; s.rainError = '';
+    }, expected),
     bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays,
     getDefaultPrompts,
     setTone: text => localEdit(s => { s.tone = H.cut(text, 4000); }),

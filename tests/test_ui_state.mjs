@@ -50,6 +50,26 @@ async function succeed() {
     await flushUI();
 }
 
+T.group('浮标拖动后恢复固定坐标');
+const ball = document.getElementById('dr-ball');
+ball.getBoundingClientRect = () => ball.classList.contains('hide') ? { left: 0, top: 0, width: 0, height: 0 }
+    : { left: parseFloat(ball.style.left), top: parseFloat(ball.style.top), width: 44, height: 44 };
+function point(event, x, y) {
+    const e = Object.assign(new window.Event(event, { bubbles: true, cancelable: true }), { pointerId: 1, clientX: x, clientY: y });
+    ball.dispatchEvent(e); return e;
+}
+T.ok('浏览器原生拖动不会中断落点保存', point('pointerdown', 14, 540).defaultPrevented);
+point('pointermove', 140, 650); point('pointerup', 140, 650);
+const position = [ball.style.left, ball.style.top];
+globalThis.innerHeight = 400; window.dispatchEvent(new window.Event('resize'));
+T.ok('窗口缩小时浮标仍可点', parseFloat(ball.style.top) < 400 - 44);
+globalThis.innerHeight = 900; window.dispatchEvent(new window.Event('resize'));
+T.eq('窗口恢复后回到拖放点', [ball.style.left, ball.style.top], position);
+document.getElementById('dr-ball-toggle').click();
+window.dispatchEvent(new window.Event('resize'));
+document.getElementById('dr-ball-toggle').click();
+T.eq('隐藏后打开仍在同一处', [ball.style.left, ball.style.top], position);
+
 T.group('开关只显示滑钮');
 const switches = [...document.querySelectorAll('.dr-power')];
 T.eq('全家和三个分页共四个开关', switches.length, 4);

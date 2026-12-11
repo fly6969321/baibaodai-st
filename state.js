@@ -150,14 +150,24 @@ export function readState() {
 // A receipt belongs to the reply floor that actually received the group. A
 // regenerate may already have removed that floor when the interceptor runs.
 export function deliveryForReroll(s, event, ms) {
-    const d = s.turnDelivery;
-    if (!event.reroll || event.groupFollowup || !d || d.chatId !== event.chatId ||
-        d.anchor !== H.anchorOf(ms) || !Number.isInteger(d.floor)) return null;
+    if (!event.reroll || event.groupFollowup) return null;
     const last = ms.at(-1);
-    if (!(last?.role === 'assistant' && last.index === d.floor) && ms.length !== d.floor) return null;
-    if (s.rainMode) return isOn('rain') && d.mode === 'rain' ? d : null;
-    if (d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !isOn('chime') || s.paused || s.pool.status === 'stale') return null;
+    const matches = d => d?.chatId === event.chatId && Number.isInteger(d.floor)
+        && (event.targetFloor == null || event.targetFloor === d.floor)
+        && (last?.role === 'assistant' && last.index === d.floor || ms.length === d.floor)
+        && (d.anchor === H.anchorOf(ms, true) || d.anchor === H.anchorOf(ms));
+    const d = s.turnDelivery;
+    if (s.rainMode) {
+        if (!isOn('rain')) return null;
+        if (d?.mode === 'rain' && matches(d)) return d;
+        return matches(s.rainTarget) ? s.rainTarget : null;
+    }
+    if (!matches(d) || d.mode !== 'pool' || !Array.isArray(d.ids) || !d.ids.length || !isOn('chime') || s.paused || s.pool.status === 'stale') return null;
     return d.ids.every(id => s.pool.cards.some(c => c.id === id && c.status === 'used')) ? d : null;
+}
+
+export function validRainReplay(s, cue) {
+    return !!cue?.key && (s.turnDelivery?.key === cue.key || s.rainTarget?.key === cue.key);
 }
 
 export function bindReplayVariable(event, receipt) {
@@ -188,7 +198,7 @@ export function chimeText(s) {
     const bound = replayBinding && replayBinding.chatId === H.chatKey() ? replayBinding.receipt : null;
     if (s.rainMode) {
         if (!isOn('rain')) return '';
-        if (bound) return bound.mode === 'rain' && bound.key && bound.key === s.turnDelivery?.key ? bound.prompt : '';
+        if (bound) return bound.mode === 'rain' && validRainReplay(s, bound) ? bound.prompt : '';
         return rainCue(s)?.prompt || '';
     }
     if (!isOn('chime') || s.paused) return '';
@@ -334,7 +344,7 @@ export function localEdit(fn, expectedChatId) {
 // chat, then count assistant replies before it exactly as the blind pool does.
 export function alignRainClock(s, ms, round = H.assistantRound(ms)) {
     if (!s.rainMode) return;
-    if (Number.isInteger(s.rainLastDrawAt) && s.rainLastDrawAt >= 0) {
+    if (Number.isInteger(s.rainLastDrawAt) && s.rainLastDrawAt >= -1) {
         s.rainLastDrawAt = Math.min(s.rainLastDrawAt, round);
         return;
     }

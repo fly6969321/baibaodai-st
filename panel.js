@@ -71,6 +71,7 @@ function applyTheme() {
 
 function applyBallHidden(hidden) {
     ball.classList.toggle('hide', !!hidden);
+    if (!hidden) placeBall();
     const btn = $('dr-ball-toggle');
     if (btn) {
         btn.setAttribute('aria-pressed', String(!hidden));
@@ -94,12 +95,20 @@ function clampPosition(e, x, y) {
     e.style.top = Math.max(top, Math.min(bottom, y)) + 'px';
 }
 
+function hasPosition(pos) {
+    return Number.isFinite(pos?.x) && Number.isFinite(pos?.y);
+}
+
+function placeBall() {
+    if (ball.classList.contains('hide')) return;
+    const pos = hasPosition(prefs.ball) ? prefs.ball : { x: 14, y: innerHeight * 0.6 };
+    clampPosition(ball, pos.x, pos.y);
+}
+
 function clampAll() {
-    let r = ball.getBoundingClientRect();
-    clampPosition(ball, r.left, r.top);
-    if (panel.classList.contains('show') && innerWidth > 720 && panel.style.top) {
-        r = panel.getBoundingClientRect();
-        clampPosition(panel, r.left, r.top);
+    placeBall();
+    if (panel.classList.contains('show') && innerWidth > 720 && hasPosition(prefs.panel)) {
+        clampPosition(panel, prefs.panel.x, prefs.panel.y);
     }
 }
 
@@ -113,6 +122,8 @@ function setupDrag(target, element, launcher) {
     on(target, 'pointerdown', e => {
         if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
         if (!launcher && (innerWidth <= 720 || e.target.closest('button,input,textarea,select'))) return;
+        // A native HTML drag cancels the pointer before pointerup can save its position.
+        e.preventDefault();
         const r = element.getBoundingClientRect();
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
         try { target.setPointerCapture(e.pointerId); } catch (_) {}
@@ -126,13 +137,23 @@ function setupDrag(target, element, launcher) {
     on(target, 'pointerup', e => {
         if (!drag || drag.id !== e.pointerId) return;
         const moved = drag.moved; drag = null;
+        if (moved) {
+            const r = element.getBoundingClientRect();
+            prefs[launcher ? 'ball' : 'panel'] = { x: r.left, y: r.top };
+            remember();
+        }
         if (launcher) {
             suppressUntil = moved ? Date.now() + 500 : 0;
             e.stopPropagation();
-            if (moved) { e.preventDefault(); const r = ball.getBoundingClientRect(); prefs.ball = { x: r.left, y: r.top }; remember(); }
+            if (moved) e.preventDefault();
         }
     });
-    const cancel = () => { if (drag) suppressUntil = Date.now() + 500; drag = null; };
+    const cancel = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (drag.moved) clampPosition(element, drag.left, drag.top);
+        suppressUntil = Date.now() + 500;
+        drag = null;
+    };
     on(target, 'pointercancel', cancel);
     on(target, 'lostpointercapture', cancel);
     if (launcher) {
@@ -382,6 +403,8 @@ function renderRain(r, changed) {
     $('dr-rain-schedule').textContent = o.auto ? '每 ' + o.every + ' 个助手回合出 ' + o.count + ' 个点子' : '手动掷骰出点子';
     $('dr-rain-auto').checked = o.auto;
     $('dr-rain-auto').disabled = blocked;
+    $('dr-rain-all-rerolls').checked = !!o.rerollEveryFloor;
+    $('dr-rain-all-rerolls').disabled = blocked || !o.auto;
     renderRainTags(o, blocked);
     rainFields.forEach(key => fill($('dr-rain-' + key), o[key], changed));
     $('dr-rain-options-save').disabled = blocked;
@@ -664,6 +687,10 @@ function bind() {
         const auto = this.checked;
         act('dr-rain-msg', a => a.saveRainOptions({ auto }, currentChat));
     });
+    on($('dr-rain-all-rerolls'), 'change', function () {
+        const rerollEveryFloor = this.checked;
+        act('dr-rain-msg', a => a.saveRainOptions({ rerollEveryFloor }, currentChat));
+    });
     click('dr-rain-options-save', 'dr-rain-msg', a => saveRainFields(a, currentChat));
     for (const action of ['write', 'preview']) {
         click('dr-rain-' + action, 'dr-rain-msg', async api => {
@@ -882,8 +909,6 @@ export async function mountPanel() {
     applyBallHidden(prefs.ballHidden === true);
     const hv = $('dr-head-v');
     if (hv && app()) hv.textContent = 'v' + app().version;
-    if (prefs.ball && Number.isFinite(prefs.ball.x) && Number.isFinite(prefs.ball.y)) clampPosition(ball, prefs.ball.x, prefs.ball.y);
-    else clampAll();
 
     window.__baobaodaiPanelDispose = () => {
         chatUI.close();

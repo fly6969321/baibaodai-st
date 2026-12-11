@@ -3,7 +3,7 @@ import { config, isOn } from './config.js';
 import { archiveCurrent, currentFile, discardArchivedRain } from './card-records.js';
 import { ask } from './ask.js';
 import { loreExcerpt } from './context.js';
-import { change, guard, localEdit, epoch, notify, rainTexts, rainBatchCue } from './state.js';
+import { change, guard, localEdit, epoch, notify, rainTexts, rainBatchCue, validRainReplay } from './state.js';
 
 import { discardedRainIds, selectionFor, adoptedGroups, ideaKey, repeatsUsed } from './rain-selection.js';
 
@@ -16,7 +16,7 @@ export const STYLE_GROUPS = {
     '际遇': ['奇遇', '意外来客', '轻喜剧', '天马行空'],
 };
 const DEFAULT_POOL = Object.entries(STYLE_GROUPS).flatMap(([group, tags]) => tags.map(name => ({ name, group })));
-const RAIN_DEFAULTS = { tags: ['狗血', '甜宠', '追妻火葬场'], custom: '', count: 3, every: 3, floors: 4, auto: true };
+const RAIN_DEFAULTS = { tags: ['狗血', '甜宠', '追妻火葬场'], custom: '', count: 3, every: 3, floors: 4, auto: true, rerollEveryFloor: false };
 
 function tagNames(input) { return [...new Set(String(input || '').split(/[、，,;；\n]+/).map(t => t.trim()).filter(Boolean))]; }
 
@@ -61,7 +61,9 @@ export function setRainMode(on, chatId) {
         if (!!s.rainMode === on) return;
         s.rainMode = on;
         const ms = H.messages();
-        s.rainLastDrawAt = H.assistantRound(ms);
+        s.rainLastDrawAt = H.assistantRound(ms) - 1;
+        s.rainTarget = null;
+        delete s.lastPreparedRound;
         // A paused writer keeps its queued batch while the player uses the blind pool.
         if (!on && isOn('rain')) s.rainPending = null;
         s.rainError = '';
@@ -92,6 +94,8 @@ export function saveRainOptions(patch, chatId) {
             o.tags = o.tags.filter(name => name !== patch.removeTag);
         }
         if ('custom' in patch) o.custom = H.cut(patch.custom, 180).trim();
+        if ('rerollEveryFloor' in patch) o.rerollEveryFloor = !!patch.rerollEveryFloor;
+        if (s.rainTarget?.extra && (patch.auto === false || patch.rerollEveryFloor === false)) s.rainTarget = null;
         for (const [key, max] of [['every', 50], ['floors', 20], ['count', 5]]) {
             if (!(key in patch)) continue;
             const v = Number(patch[key]);
@@ -100,7 +104,10 @@ export function saveRainOptions(patch, chatId) {
         }
         if ('auto' in patch) {
             o.auto = !!patch.auto;
-            if (o.auto && !rainOptions(s).auto) s.rainLastDrawAt = H.assistantRound(H.messages());
+            if (o.auto && !rainOptions(s).auto) {
+                s.rainLastDrawAt = H.assistantRound(H.messages()) - 1;
+                delete s.lastPreparedRound;
+            }
         }
         s.rainOptions = o;
     }, chatId);
@@ -205,6 +212,10 @@ export async function writeRain(s, ms, job) {
     await change(next => {
         if (!next.rainMode || next.rainPending || H.anchorOf(H.messages()) !== H.anchorOf(ms)) throw Error('剧情有变化，请再掷一次想些新点子');
         next.rainPending = batch;
+        if (job.generationId && next.rainTarget?.key === job.generationId) {
+            next.rainTarget.pendingId = batch.id;
+            next.rainTarget.tags = batch.tags;
+        }
         next.rainLastDrawAt = H.assistantRound(ms); next.rainError = '';
     }, job);
     return { ok: true, reason: '已写好 ' + batch.cards.length + ' 条鬼点子' };
@@ -219,10 +230,16 @@ export async function consumeRain(cue, chatId, generationEpoch, receipt, message
     if (chatId !== H.chatKey() || generationEpoch !== epoch) return;
     let delivered;
     await change(s => {
-        if (cue.batch ? s.turnDelivery?.key !== cue.key : s.rainPending?.id !== cue.id) return;
+        if (cue.batch ? !validRainReplay(s, cue) : s.rainPending?.id !== cue.id) return;
         const batch = cue.batch || s.rainPending;
-        const earlier = cue.batch && s.rainHistory?.findLast(row => row.floor === receipt.floor);
-        const series = (cue.batch && (s.turnDelivery?.series || earlier?.series || earlier?.id)) || batch.id;
+        const previous = cue.batch && s.turnDelivery?.key === cue.key ? s.turnDelivery : null;
+        const series = previous?.series || batch.id;
+        const target = s.rainTarget;
+        if (cue.batch && target?.key === cue.key) {
+            if (s.rainPending?.id === target.pendingId) s.rainPending = null;
+            if (Number.isInteger(target.clock) && target.clock === s.rainLastDrawAt) s.rainLastDrawAt = target.round;
+        }
+        s.rainTarget = null;
         s.turnDelivery = { ...receipt, series, tags: rainTags(batch) };
         const cards = rainTexts(batch);
         const selected = selectionFor(message, { id: batch.id, cards });

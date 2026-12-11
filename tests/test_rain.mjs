@@ -569,4 +569,82 @@ await test('空投与捣蛋在同一组连续角色回复后到期；忽略系�
     }
     assert.deepEqual(injectedAt, [10, 10]);
 });
+await test('单开捣蛋叽，按第 5、10、15 个回复投；同楼重掷与摘要隐藏独立于发言锚点', async () => {
+    env.ctx.chat = [botMsg('开场'), userMsg('我听着。')];
+    env.ctx.chatId = 'consecutive-role-replies';
+    env.ctx.chatMetadata = {};
+    await env.emitter.emit(TYPES.CHAT_CHANGED); await ready();
+    await app.saveCfg({ chimeEnabled: false, coordEnabled: false, rainEnabled: true });
+    await app.setRainMode(true, H.chatKey());
+    await app.saveRainOptions({ auto: true, every: 5, count: 1 }, H.chatKey());
+    plan.reply = () => JSON.stringify({ cards: ['这次的提议' + calls.length] });
+    const start = calls.length;
+    for (let n = 1; n <= 15; n++) {
+        if (n === 10) plan.reply = '暂时无效';
+        const payload = await beginGeneration(env);
+        assert.equal(payload.some(m => m.content.includes('<!--jiji-pick:')), n === 5 || n === 15);
+        await reply();
+        if (n === 5 || n === 10) {
+            const floor = env.ctx.chat.length - 1;
+            env.ctx.chat[1].is_system = true;
+            plan.reply = () => JSON.stringify({ cards: ['新版本' + calls.length] });
+            const variants = [];
+            for (const type of ['swipe', 'regenerate', 'swipe']) {
+                await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, type, {}, false);
+                if (type === 'regenerate') { env.ctx.chat.pop(); await env.emitter.emit(TYPES.MESSAGE_DELETED); }
+                await interceptGeneration(env, type);
+                const req = await emitPromptReady(env, type);
+                const prompt = req.find(m => m.content.includes('<!--jiji-pick:'));
+                assert.ok(prompt, type + ' 应在投放楼给出新纸条');
+                const id = prompt.content.match(/<!--jiji-pick:([\w-]+):N-->/)[1];
+                variants.push(id);
+                env.ctx.chat[floor] = botMsg('角色选择这个版本。\n<!--jiji-pick:' + id + ':1-->');
+                await env.emitter.emit(TYPES.MESSAGE_RECEIVED, floor, type === 'regenerate' ? 'normal' : type);
+                const ended = env.emitter.emit(TYPES.GENERATION_ENDED);
+                // Tavern's next generation can start before the end listener settles.
+                if (type !== 'swipe') void ended; else await ended;
+            }
+            assert.equal(new Set(variants).size, 3);
+            assert.equal(state().rainHistory.at(-1).id, variants[2]);
+            assert.equal(state().rainHistory.at(-1).floor, floor);
+        }
+    }
+    assert.equal(calls.length - start, 9);
+    const dueFloor = env.ctx.chat.length - 1;
+    // Another frontend deletes the reply before it starts a normal generation.
+    env.ctx.chat.pop(); await env.emitter.emit(TYPES.MESSAGE_DELETED);
+    const rebuilt = await beginGeneration(env);
+    assert.ok(rebuilt.some(m => m.content.includes('<!--jiji-pick:')));
+    await reply(); assert.equal(state().rainHistory.at(-1).floor, dueFloor);
+
+    const blindCount = calls.length, clock = state().rainLastDrawAt;
+    await beginGeneration(env); await reply();
+    // The previously delivered assistant is now directly above this ordinary floor.
+    await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'regenerate', {}, false);
+    env.ctx.chat.pop(); await env.emitter.emit(TYPES.MESSAGE_DELETED); await interceptGeneration(env, 'regenerate');
+    const off = await emitPromptReady(env, 'regenerate');
+    assert.ok(!off.some(m => m.content.includes('<!--jiji-pick:')));
+    await reply(); assert.equal(calls.length, blindCount);
+
+    const everyRoll = document.getElementById('dr-rain-all-rerolls');
+    everyRoll.click(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state().rainOptions.rerollEveryFloor, true);
+    for (const type of ['swipe', 'regenerate']) {
+        const req = await beginGeneration(env, type);
+        assert.ok(req.some(m => m.content.includes('<!--jiji-pick:')));
+        env.ctx.chat.at(-1).mes = '选择新版本' + type;
+        await env.emitter.emit(TYPES.MESSAGE_RECEIVED, dueFloor + 1, type);
+        await env.emitter.emit(TYPES.GENERATION_ENDED);
+    }
+    assert.equal(calls.length, blindCount + 2);
+    assert.equal(state().rainLastDrawAt, clock);
+    assert.equal(state().rainHistory.at(-1).floor, dueFloor + 1);
+    await env.emitter.emit(TYPES.MESSAGE_SWIPED, dueFloor + 1);
+    assert.equal(calls.length, blindCount + 2);
+    for (let n = 2; n <= 5; n++) {
+        const req = await beginGeneration(env);
+        assert.equal(req.some(m => m.content.includes('<!--jiji-pick:')), n === 5);
+        await reply();
+    }
+});
 console.log(suites.length + ' 组捣蛋叽测试通过');
