@@ -13,16 +13,13 @@ edit 只在玩家本条明确要求改写指定的既有楼层时使用。酒馆
 
 function floorNumbers(message) {
     const result = new Set();
-    const pattern = /(?:第\s*([\d零〇一二两三四五六七八九十百]+)\s*[楼层]|[#＃]\s*(\d+)|(\d+)\s*楼)/g;
-    for (const match of message.matchAll(pattern)) {
-        const token = match[1] || match[2] || match[3];
+    const pattern = /(?:第\s*([\d零〇一二两三四五六七八九十百千]+)\s*[楼层]|#\s*(\d+)|(\d+)\s*楼)/g;
+    for (const match of message.normalize('NFKC').matchAll(pattern)) {
+        const token = (match[1] || match[2] || match[3]).replaceAll('两', '二').replaceAll('〇', '零')
+            .replace(/[零一二三四五六七八九]/g, ch => String('零一二三四五六七八九'.indexOf(ch)));
         if (/^\d+$/.test(token)) { result.add(Number(token)); continue; }
-        let total = 0, digit = 0;
-        for (const ch of token.replaceAll('两', '二').replaceAll('〇', '零')) {
-            if (ch === '十' || ch === '百') { total += (digit || 1) * (ch === '十' ? 10 : 100); digit = 0; }
-            else digit = '零一二三四五六七八九'.indexOf(ch);
-        }
-        result.add(total + digit);
+        const units = token.replace(/^十/, '1十').match(/^(?:([1-9])千)?(?:0?([1-9])百)?(?:0?([1-9])十)?(?:0?([1-9]))?$/);
+        if (units) result.add(Number(units.slice(1).map(n => n || '0').join('')));
     }
     return result;
 }
@@ -66,8 +63,11 @@ function parseAnswer(raw) {
 
 function validateEdit(e, targets, request, ms) {
     const snap = targets.get(e.floor), live = ms[e.floor];
-    if (!snap || !/(改|换|替|润色|重写|删掉|删除|纠正|补写|edit|rewrite|replace)/i.test(request)
-        || /(?:别|不要|不用|先不|不必|禁止).{0,12}(?:改|换|重写|删|润色)|(?:讨论|考虑|你觉得|要不要|是否应该).{0,24}(?:改|换|重写|删|润色)/.test(request)) throw Error('请在同一条私聊里点名要修改的楼号和改法');
+    const intent = request.replace(/\s+/g, ' ');
+    const denied = /(?:别|不要|不用|先不|不必|不能|禁止|不许|无需|暂不).{0,12}(?:改|换|重写|删|润色|纠正|补写)|不(?:修改|改|换|重写|删|润色|纠正|补写)|\b(?:don't|do not|never)\s+(?:edit|replace|rewrite)\b/i;
+    const discussing = /(?:只聊|先聊|聊聊|讨论|考虑|你觉得|要不要|是否应该|怎么|如何|假如|如果).{0,24}(?:改|换|重写|删|润色|纠正|补写)|(?:改|换|重写|删|润色).{0,24}(?:合适吗|怎么样|好不好|你觉得)/;
+    if (!snap || !/(改|换|润色|重写|删掉|删除|纠正|补写|\b(?:edit|rewrite|replace)\b)/i.test(intent)
+        || denied.test(intent) || discussing.test(intent)) throw Error('请在同一条私聊里点名要修改的楼号和改法');
     if (!live || live.raw !== snap.raw || live.raw.mes !== snap.original || live.swipeId !== snap.swipeId) throw Error('该楼内容或分支已变化，请按新正文再说一次');
     const from = snap.original.indexOf(e.from);
     if (from < 0 || from !== snap.original.lastIndexOf(e.from)) throw Error('要替换的原文未能唯一匹配，原楼已保留');
@@ -160,15 +160,18 @@ export async function sendDingChat(request, expectedChat, generating) {
                 const original = edit.raw.mes, swipe = edit.raw.swipe_id;
                 const hasSwipes = Array.isArray(edit.raw.swipes) && Number.isInteger(swipe);
                 const oldSwipe = hasSwipes ? edit.raw.swipes[swipe] : undefined;
-                const oldDisplay = edit.raw.extra?.display_text;
+                // Tavern restores swipe_info.extra when the player switches back.
+                const caches = [edit.raw.extra, edit.raw.swipe_info?.[swipe]?.extra]
+                    .filter(extra => extra && Object.hasOwn(extra, 'display_text'))
+                    .map(extra => [extra, extra.display_text]);
                 restore = () => {
                     edit.raw.mes = original;
                     if (hasSwipes) edit.raw.swipes[swipe] = oldSwipe;
-                    if (oldDisplay !== undefined) edit.raw.extra.display_text = oldDisplay;
+                    for (const [extra, text] of caches) extra.display_text = text;
                 };
                 edit.raw.mes = edit.updated;
                 if (hasSwipes) edit.raw.swipes[swipe] = edit.updated;
-                if (edit.raw.extra) delete edit.raw.extra.display_text;
+                for (const [extra] of caches) delete extra.display_text;
             }
             try {
                 H.writeRawState(s); syncVars(s);

@@ -73,10 +73,16 @@ intercept = (model, signal) => new Promise(resolve => {
 const writing = app.writeRainNow(id);
 const chatting = app.sendDingChat('说说刚才的剧情', id);
 await started;
+assert.throws(() => app.withdrawRain('previous-chat'), /切换/);
+assert.equal(writerSignal.aborted, false);
+assert.equal(chatSignal.aborted, false);
 await power('rain', false);
 assert.equal(writerSignal.aborted, true);
 assert.equal(chatSignal.aborted, false);
 assert.equal((await writing).ok, false);
+await app.saveRainOptions({ count: 2 }, id);
+await app.setRainMode(false, id);
+assert.equal(chatSignal.aborted, false);
 releaseChat(); releaseWriter(); intercept = null;
 await chatting;
 assert.equal(S.readState().dingTurns.at(-1).assistant, '听懂了。');

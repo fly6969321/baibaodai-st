@@ -119,17 +119,20 @@ export function narrativeText(m) {
 }
 
 // 保存值快照：酒馆流式回复会原地改写同一个 message 对象。
-export function replyBaseline() {
-    return messages().map(m => ({ raw: m.raw, narrative: m.narrative, swipeId: m.swipeId }));
+export function replyBaseline(ms = messages()) {
+    return ms.map(m => ({ raw: m.raw, narrative: m.narrative, swipeId: m.swipeId, swipeCount: m.raw.swipes?.length || 0 }));
 }
 
 export function hasNewReply(index, baseline, type) {
-    const m = messages().find(item => item.index === Number(index));
+    const m = messageAt(Number(index));
     if (!m || m.role !== 'assistant' || !m.narrative || m.narrative === '...') return false;
     const before = baseline && baseline[m.index];
     if (!before) return true;
     if (['swipe', 'regenerate', 'continue'].indexOf(type) < 0 || m.index !== baseline.length - 1) return false;
-    return m.raw !== before.raw || m.narrative !== before.narrative || m.swipeId !== before.swipeId;
+    // Tavern may advance swipe_id before generation, then append a new version
+    // with identical visible text and a different hidden selection receipt.
+    return m.raw !== before.raw || m.narrative !== before.narrative || m.swipeId !== before.swipeId ||
+        (type === 'swipe' && m.raw.swipes?.length > before.swipeCount && m.swipeId === m.raw.swipes.length - 1);
 }
 
 // getContext 暴露的是当前 StreamingProcessor；必须在 ENDED 回调入口读取，
@@ -159,9 +162,8 @@ export function promptContainsText(prompt, text) {
 // is_system 同时表示「系统条」和「/hide 隐藏楼」。真正系统消息由
 // getSystemMessageByType 写入 extra.type；工具结果另有 tool_invocations。
 // 隐藏只影响取上下文，不抹去用户/助手身份和已经发生的回合。
-export function messages() {
-    const c = ctx();
-    return (c.chat || []).map((m, index) => ({
+function describeMessage(m, index) {
+    return {
         index,
         role: m.is_user ? 'user' : (m.extra && (m.extra.type || Array.isArray(m.extra.tool_invocations)) ? 'system' : 'assistant'),
         hidden: !!m.is_system,
@@ -170,7 +172,16 @@ export function messages() {
         narrative: narrativeText(m),
         swipeId: typeof m.swipe_id === 'number' ? m.swipe_id : 0,
         raw: m,
-    }));
+    };
+}
+
+export function messageAt(index) {
+    const raw = ctx().chat?.[index];
+    return raw && describeMessage(raw, index);
+}
+
+export function messages() {
+    return (ctx().chat || []).map(describeMessage);
 }
 
 export function assistantRound(ms) {

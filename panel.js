@@ -457,8 +457,12 @@ async function togglePower(button) {
         if (saved?.ok === false) throw Error(saved.reason);
         const r = await api.snapshot();
         if (enabled && id && r.chatId === id && currentChat === id) {
+            const page = panel.querySelector('.dr-tab.on')?.dataset.page;
+            // Browsing settings while paused doesn't change the active delivery mode.
+            if (key === 'family' && page !== 'coord' && (page === 'rain') !== !!r.state.rainMode)
+                showPage(r.state.rainMode ? 'rain' : 'chime');
             if (key === 'chime' && r.state.paused) await api.setPaused(false);
-            if (isOn(key, r.cfg) && (key === 'chime' || key === 'rain') && panel.querySelector('.dr-tab.on')?.dataset.page === key && !!r.state.rainMode !== (key === 'rain'))
+            if (isOn(key, r.cfg) && (key === 'chime' || key === 'rain') && page === key && !!r.state.rainMode !== (key === 'rain'))
                 await api.setRainMode(key === 'rain', id);
         }
     } catch (e) { msg('dr-power-msg', e.message, 'err'); }

@@ -174,7 +174,7 @@ export function createRelayUI(S) {
             const choose = id => {
                 const snap = S.getSnap();
                 if (!snap || snap.cfg.relaySchemaVersion !== 1) return;
-                if (relayFields(kind).some(e => (kind !== 'rain' || e.id !== reuseId(kind)) && S.dirty.has(S.keyOf(e)))) { $('dr-' + p + '-relay').value = relayEditors[kind].id; msg(message, t('relay.unsaved'), 'warn'); return; }
+                if (relayFields(kind).some(e => e.id !== reuseId(kind) && S.dirty.has(S.keyOf(e)))) { $('dr-' + p + '-relay').value = relayEditors[kind].id; msg(message, t('relay.unsaved'), 'warn'); return; }
                 loadRelayEditor(kind, id, snap.cfg, true); renderRelays(snap.cfg);
             };
             on($('dr-' + p + '-url'), 'input', function () {

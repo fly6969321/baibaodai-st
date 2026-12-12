@@ -69,7 +69,7 @@ export function setRainMode(on, chatId) {
         s.rainError = '';
         // The two schedules start from the turn in which the player switches.
         if (!on) s.lastDrawAt = H.assistantRound(ms);
-    }, chatId);
+    }, chatId, { keepChat: true });
 }
 
 export function saveRainOptions(patch, chatId) {
@@ -110,7 +110,7 @@ export function saveRainOptions(patch, chatId) {
             }
         }
         s.rainOptions = o;
-    }, chatId);
+    }, chatId, { keepChat: true });
 }
 
 function summaryBlocks(text) {

@@ -89,6 +89,37 @@ async function nonstreamReply(env, text = '这是成功保存的主回复。') {
     await env.emitter.emit(TYPES.GENERATION_ENDED, env.ctx.chat.length);
 }
 
+{
+    T.group('后台摘要和撤回不应带入主剧情指令');
+    const env = await boot({ cfg: { coordEnabled: true } });
+    await env.state.change(s => { s.coordText = '只在正文出现'; });
+    await env.emitter.emit(TYPES.GENERATION_AFTER_COMMANDS, 'normal', {}, false);
+    await interceptGeneration(env);
+    const story = env.host.getChatVar(env.state.CHIME_VAR), coord = env.host.getChatVar(env.state.COORD_VAR);
+    T.ok('两项都有待投入内容', story && coord);
+    const expanded = [{ role: 'system', content: '保留' + story + '前后文' }, { role: 'system', content: [{ type: 'text', text: coord }] }];
+    const quiet = await emitPromptReady(env, 'quiet', expanded, { raw: true });
+    T.eq('后台摘要剔除纸条和弹幕', quiet, [{ role: 'system', content: '保留前后文' }]);
+    T.eq('摘要不清除待投变量', env.host.getChatVar(env.state.CHIME_VAR), story);
+    await env.engine.app.closeCard(false);
+    await env.engine.app.clearCoord();
+    const main = await emitPromptReady(env, 'normal', expanded);
+    T.eq('宏已展开后撤回仍生效', main, [{ role: 'system', content: '保留前后文' }]);
+    await nonstreamReply(env);
+    T.eq('撤回不扣卡', counts(env).used, 0);
+}
+{
+    T.group('连续助手回合按间隔巡查');
+    const env = await boot({ cfg: { coordEnabled: true, coordPatrol: true, coordPatrolN: 2, chimeEnabled: false } });
+    const totals = [];
+    for (let i = 0; i < 5; i++) {
+        await beginGeneration(env);
+        await nonstreamReply(env);
+        totals.push(env.calls.length);
+    }
+    T.eq('没有新增用户发言时每两轮仍巡查一次', totals, [1, 1, 2, 2, 3]);
+}
+
 // ST 1.19: script.js:4321 -> 4453 -> 4564 -> openai.js:1619。
 {
     T.group('用户入库后才准备和展开宏');

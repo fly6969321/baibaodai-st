@@ -2,7 +2,7 @@ import { isOn } from './config.js';
 import * as H from './host.js';
 import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, reboot, app, VERSION, checkChannels } from './engine.js';
 import { mountPanel } from './panel.js';
-import { CHIME_VAR, COORD_VAR, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable, validRainReplay } from './state.js';
+import { CHIME_VAR, COORD_VAR, chimeText, coordText, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable, validRainReplay } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
 import { moveCardRecords } from './card-records.js';
 import { rainCue, consumeRain, settleRainHistory } from './rain.js';
@@ -19,19 +19,19 @@ function newGenerationId() {
     return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
-function remember(replace) {
-    H.messages().forEach(m => {
+function remember(replace, ms = H.messages()) {
+    ms.forEach(m => {
         if (replace || !grounding.has(m.index)) grounding.set(m.index, H.groundingSignature(m));
     });
 }
 
 function changedAt(index) {
-    const ms = H.messages();
-    const m = ms.find(x => x.index === index);
+    const m = H.messageAt(index);
     if (!m) return true;
     const previous = grounding.get(index);
-    grounding.set(index, H.groundingSignature(m));
-    return previous === undefined || previous !== H.groundingSignature(m);
+    const signature = H.groundingSignature(m);
+    grounding.set(index, signature);
+    return previous === undefined || previous !== signature;
 }
 
 async function onBeforeGeneration(type, _params, dryRun) {
@@ -102,12 +102,13 @@ export async function generationInterceptor(_chat, _contextSize, _abort, type) {
             // Keep a separately queued batch out of continuations and replacement requests.
             if (event.reroll || !current.rain) bindReplayVariable(event, current.rain || { mode: 'rain', prompt: '' });
         } else if (current.replay?.mode === 'pool') bindReplayVariable(event, current.replay);
-        current.anchor = H.anchorOf(H.messages(), true);
-        current.baseline = H.replyBaseline();
+        const prepared = H.messages();
+        current.anchor = H.anchorOf(prepared, true);
+        current.baseline = H.replyBaseline(prepared);
         current.injectionText = H.getChatVar(CHIME_VAR);
         current.coordInjectionText = H.getChatVar(COORD_VAR);
         current.ready = true;
-        remember(true);
+        remember(true, prepared);
     })();
     return current.preparing;
 }
@@ -145,13 +146,13 @@ function removeExpansion(messages, text) {
 function onRequestReady(data) {
     if (!Array.isArray(data?.messages) || !H.chatKey()) return;
     const current = active, state = readState();
-    const pending = rainCue(state);
+    const pending = rainCue(state), story = chimeText(state), coord = coordText(state);
     // Auxiliary generations can also expand the preset while a batch is queued.
     if (!current?.ready || !current.generationData || current.chatId !== H.chatKey() ||
         current.request || SKIP_TYPES.includes(data.type) || !matchesType(current, data.type)) {
         if (data !== current?.request) {
-            removeExpansion(data.messages, pending?.prompt);
-            removeExpansion(data.messages, current?.rain?.prompt);
+            const expansions = new Set([story, coord, pending?.prompt, current?.injectionText, current?.coordInjectionText]);
+            for (const text of expansions) removeExpansion(data.messages, text);
         }
         return;
     }
@@ -160,11 +161,17 @@ function onRequestReady(data) {
     const rainLive = rain && isOn('rain') && state.rainMode && checkChannels(current.event.type).chime &&
         (rain.batch ? validRainReplay(state, rain) : state.rainPending?.id === rain.id);
     if (pending && (!rainLive || pending.id !== rain.id)) removeExpansion(data.messages, pending.prompt);
-    if (!isOn(current.storyModule) || (current.storyModule === 'rain' ? !rainLive : state.rainMode)) {
+    // A withdrawal or replacement can happen after Tavern expanded the preset.
+    // Do not deliver either a withdrawn instruction or a new, unbound batch.
+    if (current.injectionText !== story || !isOn(current.storyModule) || (current.storyModule === 'rain' ? !rainLive : state.rainMode)) {
         removeExpansion(data.messages, current.injectionText);
+        if (story !== current.injectionText) removeExpansion(data.messages, story);
         current.storySuppressed = true;
     }
-    if (!isOn('coord')) removeExpansion(data.messages, current.coordInjectionText);
+    if (current.coordInjectionText !== coord) {
+        removeExpansion(data.messages, current.coordInjectionText);
+        removeExpansion(data.messages, coord);
+    }
     if (!rainLive) current.rain = null;
     releaseReplayVariable(current.event);
     current.cueEpoch = epoch;

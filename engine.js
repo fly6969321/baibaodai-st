@@ -16,7 +16,7 @@ import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settl
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.19';
+export const VERSION = '0.8.20';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -73,6 +73,7 @@ async function coordinator(s, round, ms, job, extra) {
     const usedExtra = extra === undefined ? s.coordExtra : extra;
     if (usedExtra) body = '【用户一次性补充｜优先处理，不覆盖角色事实】\n' + H.cut(usedExtra, 2000) + '\n\n' + body;
     const reply = await ask(job, 'coord', config.coordPreset, body, {});
+    if (reply.fromReasoning) throw Error('弹幕叽只返回了推理内容，已保留原有安排');
     let text = H.safeText(reply.content, 1200);
     if (!text) throw Error('弹幕叽返回空内容');
     if (Array.from(text).length > 350) text = Array.from(text).slice(0, 349).join('') + '…';
@@ -162,7 +163,7 @@ async function pipeline(event, job) {
         }
     }
     await guard(job); s = readState();
-    if (coord && !event.groupFollowup && anchor && s.lastPreparedAnchor !== anchor
+    if (coord && !event.groupFollowup
         && !s.chatCue && config.coordPatrol && round - s.coordAt >= config.coordPatrolN) {
         try { await moduleStep(job, 'coord', j => coordinator(s, round, ms, j)); } catch (e) { failed = true; errors.push(e.message); }
     }
@@ -363,7 +364,7 @@ export const app = {
     withdrawRain: expected => localEdit(s => {
         if (s.rainPending && s.rainTarget?.pendingId === s.rainPending.id) s.rainTarget = null;
         s.rainPending = null; s.rainError = '';
-    }, expected),
+    }, expected, { keepChat: true }),
     bindTavern, saveCfg, saveRelay, selectRelay, removeRelay, repairRelays,
     getDefaultPrompts,
     setTone: text => localEdit(s => { s.tone = H.cut(text, 4000); }),

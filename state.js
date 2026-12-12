@@ -331,11 +331,11 @@ export function cancelModule(module) { for (const job of jobs) if (job.module ==
 
 export function busy() { return Array.from(jobs).some(j => !j.cancelled); }
 
-export function localEdit(fn, expectedChatId) {
-    cancelAll();
+export function localEdit(fn, expectedChatId, { keepChat = false } = {}) {
     const key = H.chatKey();
     if (!key) throw Error('当前没有可用聊天');
     if (expectedChatId != null && String(key) !== String(expectedChatId)) throw Error('聊天已切换，未执行操作');
+    for (const job of jobs) if (!keepChat || job.kind !== 'chat') stop(job);
     const j = { chatId: key, epoch, deadline: Date.now() + 10000 };
     return change(fn, j);
 }

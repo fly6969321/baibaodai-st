@@ -355,6 +355,18 @@ async function runTurn(env, type, opts) {
 }
 
 // ── 13. 建池解析与配额 ────────────────────────────────────────
+for (const refill of [false, true]) {
+    T.group('追加一池部分成功后重试');
+    let reply = '剧情|信箱里多了一封旧信';
+    const env = await boot({ cfg: { poolTotalCount: 4, poolEmotionOn: false }, state: pooledState(), plan: { reply: () => reply } });
+    const build = refill => env.engine.app.buildPool({ confirmed: true, refill });
+    T.eq('追加四条只到一条', (await build(true)).remaining, 3);
+    reply = '剧情|电梯停在夹层\n剧情|钥匙上多了一道刻痕\n剧情|邻桌突然叫出他的名字\n剧情|窗外忽然响起口哨';
+    T.eq('补齐只接收原缺口', (await build(refill)).accepted, 3);
+    T.eq('追加目标不缩水也不累加', env.state.readState().pool.targets.plot, 8);
+    await build(false);
+    T.eq('已完成不重复付费', env.calls.length, 2);
+}
 {
     const env = await boot({
         cfg: { poolTotalCount: 4, poolPlotOn: true, poolEmotionOn: true, poolNsfwOn: false },
@@ -446,6 +458,15 @@ async function runTurn(env, type, opts) {
 }
 
 // ── 18. 弹幕叽 ────────────────────────────────────────────
+{
+    T.group('弹幕叽空正文保护');
+    const env = await boot({ plan: { contentEmpty: true, reasoning: '仅有思考草稿' } });
+    await env.state.change(s => { s.coordText = '已有安排'; s.coordExtra = '保留补充'; });
+    const r = await env.engine.app.runCoordinator();
+    T.ok('仅有推理字段时拒绝调度', !r.ok && /推理/.test(r.reason), r.reason);
+    T.eq('不把推理草稿写入主剧情', env.state.readState().coordText, '已有安排');
+    T.eq('未成功不消耗补充', env.state.readState().coordExtra, '保留补充');
+}
 {
     const env = await boot({ plan: { reply: '【派人】让老周把口信送到。\n【顺场】维持现状。\n【收线】雨夜的伞。\n【本轮重点】先别转场。' } });
     T.group('弹幕叽');

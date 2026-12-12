@@ -25,15 +25,17 @@ assert.equal(document.querySelector('#dr-rain-text .dr-picked'), null);
 const versions = [], ids = [], floor = 174;
 for (let i = 0; i <= 10; i++) {
     const type = i ? 'swipe' : 'normal';
+    // Tavern advances the swipe index before it replaces the same message in place.
+    if (i === 4) env.ctx.chat[floor].swipe_id = i;
     const payload = await beginGeneration(env, type, i ? {} : { userText: '她拆开包裹。' });
     const prompt = payload.find(m => m.content.includes('<!--jiji-pick:'));
     const id = prompt.content.match(/<!--jiji-pick:([\w-]+):N-->/)[1];
     ids.push(id);
     // The third alternative intentionally omits its receipt.
     const choice = i === 8 ? '0' : i === 9 ? '1,2' : '2';
-    const answer = botMsg('信中写的是第 ' + i + ' 个地址。' + (i === 2 ? '' : '\n<!--jiji-pick:' + id + ':' + choice + '-->'));
+    const answer = botMsg('信中写的是第 ' + (i === 4 ? 3 : i) + ' 个地址。' + (i === 2 ? '' : '\n<!--jiji-pick:' + id + ':' + choice + '-->'));
     versions.push(answer);
-    env.ctx.chat[floor] = { ...answer, swipe_id: i, swipes: versions.map(m => m.mes), swipe_info: versions.map(m => ({ send_date: m.send_date })) };
+    Object.assign(env.ctx.chat[floor] ||= {}, answer, { swipe_id: i, swipes: versions.map(m => m.mes), swipe_info: versions.map(m => ({ send_date: m.send_date })) });
     await env.emitter.emit(TYPES.MESSAGE_RECEIVED, floor, type);
     await env.emitter.emit(TYPES.GENERATION_ENDED);
 }
@@ -58,6 +60,14 @@ assert.deepEqual(labelsAt(historyAt(8)), []);
 assert.deepEqual(labelsAt(historyAt(9)), [used, used]);
 assert.equal(document.querySelector(historyAt(3)).textContent.match(/174 楼/g)?.length, 1);
 assert.doesNotMatch(document.querySelector(historyAt(3) + ' summary').textContent, /已选用/);
+await beginGeneration(env, 'continue');
+env.ctx.chat[floor].mes += '\n信纸背面还有一行小字。';
+env.ctx.chat[floor].send_date = 'continued';
+env.ctx.chat[floor].swipes[3] = env.ctx.chat[floor].mes;
+await env.emitter.emit(TYPES.MESSAGE_RECEIVED, floor, 'appendFinal');
+await env.emitter.emit(TYPES.GENERATION_ENDED);
+app.refresh();
+assert.doesNotMatch(document.querySelector(historyAt(3) + ' summary').textContent, /非当前回复/);
 const before = structuredClone(readState().rainHistory);
 const currentFile = env.ctx.chatId;
 env.ctx.chatId = '单独保存的剧情'; archiveCurrent({ rainHistory: [before[5]] }); env.ctx.chatId = currentFile;

@@ -71,19 +71,20 @@ export function discardedRainIds(chat, history) {
     return remove;
 }
 
-// A reply can move after deletion. Its send date and batch ID survive that move.
+// Deleting an earlier floor moves a reply. Continuing it changes its send date.
+// Accept either anchor only with a matching batch receipt and selection.
 // Only the selected swipe's raw text is scanned, never the discarded alternatives.
 export function activeReports(messages, records) {
     const wanted = new Map(records.map(record => [record.id, record])), active = new Map();
     if (!wanted.size) return active;
     const dates = new Set(records.filter(r => r.date).map(r => r.date));
-    const floors = new Set(records.filter(r => !r.date).map(r => r.floor));
+    const floors = new Set(records.map(r => r.floor));
     messages.forEach((message, floor) => {
         if (!dates.has(String(message?.send_date)) && !floors.has(floor)) return;
         const report = parseReport(message);
         if (!report) return;
         const record = wanted.get(report.id);
-        if (!record || (record.date ? record.date !== String(message.send_date) : floor !== record.floor)) return;
+        if (!record || (floor !== record.floor && (!record.date || record.date !== String(message.send_date)))) return;
         if (record.selected?.length === report.numbers.length && record.selected.every((n, i) => n === report.numbers[i])) active.set(record.id, { floor, record });
     });
     return active;

@@ -75,14 +75,22 @@ export async function buildPool(options) {
         const source = await openingSource(j, ms), previous = poolOf(readState());
         if (previous.owner && String(previous.owner) !== String(j.chatId)) throw Error('这是从其他聊天复制的池，请先明确重建为本聊天卡池');
         if (previous.source && previous.source.fingerprint !== source.fingerprint) throw Error('角色基础设定或 user 设定已变化；旧池已保留，请明确重建，不能混入另一套设定');
-        // 目标值每次按实际库存重算，失败或部分完成不能把缺口累加上去
+        // Keep the original refill target across partial responses and interruptions.
+        // A change to the requested size or categories starts a new plan.
+        const refill = previous.refillPlan;
+        const resume = refill?.size === config.poolTotalCount && refill.categories === categories.join(',') &&
+            categories.every(k => Number.isSafeInteger(previous.targets[k]));
         const planned = {};
         categories.forEach(k => {
             const have = previous.cards.filter(c => c.category === k).length;
-            planned[k] = options.refill ? have + poolTarget(config, k) : Math.max(have, poolTarget(config, k));
+            const target = resume ? previous.targets[k] : (options.refill ? have : 0) + poolTarget(config, k);
+            planned[k] = Math.max(have, target);
         });
         await change(s => {
             const p = poolOf(s);
+            Object.assign(p.targets, planned);
+            if (resume || options.refill) p.refillPlan = { size: config.poolTotalCount, categories: categories.join(',') };
+            else delete p.refillPlan;
             p.owner = j.chatId; p.source = p.source || source; p.status = 'building'; p.error = ''; p.autoAttempted = true;
         }, j);
         timer = setTimeout(() => { stop(j); }, (config.poolTimeout + 30) * 1000);
@@ -97,7 +105,7 @@ export async function buildPool(options) {
             if (requested === 0) {
                 await change(next => {
                     const p = poolOf(next); p.status = 'ready'; p.error = '';
-                    categories.forEach(k => { p.targets[k] = planned[k]; });
+                    delete p.refillPlan;
                 }, j);
                 return { ok: true, reason: '卡池已达到目标，未调用 API' };
             }
@@ -117,9 +125,9 @@ export async function buildPool(options) {
                 if (!p.source || p.source.fingerprint !== source.fingerprint) throw Error('卡池已改变，旧结果丢弃');
                 cards.forEach(card => { card.id = 'p' + j.chatId + '-' + p.nextId++; card.createdAt = Date.now(); p.cards.push(card); });
                 categories.forEach(k => {
-                    p.targets[k] = planned[k];
                     remaining += Math.max(0, planned[k] - p.cards.filter(c => c.category === k).length);
                 });
+                if (!remaining) delete p.refillPlan;
                 p.updatedAt = Date.now(); p.status = remaining ? 'partial' : 'ready';
                 p.error = remaining ? '还差 ' + remaining + ' 条；无效、重复或超长条目未入池。再次点击才会付费补齐。' : '';
                 p.lastBuild = { requested, accepted: cards.length, truncated: !!reply.truncated, fromReasoning: !!reply.fromReasoning, calls: 1 };

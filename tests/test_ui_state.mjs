@@ -77,6 +77,15 @@ T.ok('开关只保留读屏名称和开合状态', switches.every(button => butt
     && button.getAttribute('role') === 'switch' && button.getAttribute('aria-label')
     && ['true', 'false'].includes(button.getAttribute('aria-checked'))));
 
+T.group('总开关恢复实际投放页');
+const master = document.querySelector('[data-power="family"]');
+master.click(); await flushUI();
+document.querySelector('.dr-tab[data-page="rain"]').click(); await flushUI();
+T.eq('关闭期间可以查看其他页', document.querySelector('.dr-tab.on').dataset.page, 'rain');
+master.click(); await flushUI();
+T.eq('恢复后显示正在投放的页面', document.querySelector('.dr-tab.on').dataset.page, 'chime');
+T.ok('查看设置不改原投放模式', !S.readState().rainMode);
+
 T.group('卡池的四行折叠');
 const sections = [...document.querySelectorAll('#dr-pool-pane .dr-ledger > details')];
 T.eq('四行依次显示库存、纸条、分类和设置', sections.map(section => section.querySelector('summary').textContent),
@@ -89,6 +98,22 @@ T.eq('收起分类只影响该行', sections.map(section => section.open), [true
 T.ok('付费确认与建池操作在设置行内', ['dr-pool-consent', 'dr-pool-build', 'dr-pool-refill', 'dr-pool-stop', 'dr-pool-reset']
     .every(id => document.getElementById(id).closest('details') === sections[3]));
 for (const section of sections) section.open = false;
+
+T.group('弹幕叽取消沿用后直接选站点');
+const reuse = document.getElementById('dr-reuse');
+const relay = document.getElementById('dr-coord-relay');
+T.ok('初始沿用空投', reuse.checked);
+reuse.click();
+relay.value = 'legacy-eye';
+relay.dispatchEvent(new window.Event('change', { bubbles: true }));
+T.eq('仅取消沿用不拦截选择', relay.value, 'legacy-eye');
+T.eq('载入站点地址', document.getElementById('dr-coord-url').value, 'https://relay.test/v1');
+const draft = document.getElementById('dr-coord-url');
+draft.value = 'https://draft.test/v1';
+draft.dispatchEvent(new window.Event('input', { bubbles: true }));
+relay.value = '';
+relay.dispatchEvent(new window.Event('change', { bubbles: true }));
+T.eq('真正修改地址后保护草稿', draft.value, 'https://draft.test/v1');
 
 T.group('待投区仅展示手动抽取');
 await reset();
