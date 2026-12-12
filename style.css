@@ -102,6 +102,85 @@
 }
 #dr-ball:active { cursor: grabbing; }
 #dr-ball.hide { display: none; }
+/* 扩展列表入口与叽叽画室对齐，圆体在画室已加载时共用。 */
+#dr-entry {
+  --entry-font: "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
+  --entry-bg: #413c43ed;
+  --entry-ink: #fff7f1;
+  --entry-detail: #f2e6df;
+  --entry-line: #ebd4cb52;
+  --entry-edge: #eeddd93a;
+  --entry-mark: #322f3a;
+}
+#dr-entry[data-theme="day"] {
+  --entry-bg: #fffcf5ec;
+  --entry-ink: #50413e;
+  --entry-detail: #665651;
+  --entry-line: #9e837448;
+  --entry-edge: #b29b8e56;
+  --entry-mark: #fffaf2;
+}
+#dr-entry .inline-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--entry-bg);
+  border: 1px solid var(--entry-line);
+  border-bottom-color: var(--entry-edge);
+  border-radius: 10px;
+  color: var(--entry-ink);
+  text-shadow: none;
+  cursor: pointer;
+}
+/* 酒馆默认的黑色渐变会遮住浅色模式下的深色标题。 */
+#dr-entry .inline-drawer-toggle.inline-drawer-header { background-image: none; }
+#dr-entry .dr-entry-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: inherit;
+  text-shadow: none;
+  font-family: var(--entry-font);
+  white-space: nowrap;
+}
+#dr-entry .dr-entry-brand small {
+  font: 11px/1 var(--entry-font);
+  color: var(--entry-detail);
+  text-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dr-entry .dr-entry-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--entry-edge);
+  border-radius: 50% 50% 44% 44%;
+  background: var(--entry-mark);
+}
+#dr-entry .inline-drawer-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: inherit;
+}
+#dr-entry .inline-drawer-icon::before { content: none; }
+#dr-entry .inline-drawer-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* ---------- 面板：非模态浮窗，避开 Tavo 顶栏与输入框 ---------- */
 #dr-panel {
   position: fixed;

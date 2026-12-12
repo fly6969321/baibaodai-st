@@ -59,6 +59,8 @@ function applyTheme() {
     const system = colorScheme?.matches ? 'night' : 'day';
     theme = themeMode === 'auto' ? system : themeMode;
     ball.dataset.theme = panel.dataset.theme = theme;
+    const entry = $('dr-entry');
+    if (entry) entry.dataset.theme = theme;
     const button = $('dr-theme');
     button.dataset.mode = themeMode;
     button.querySelector('use').setAttribute('href', '#dr-glyph-' + ({ day: 'sun', night: 'moon', auto: 'auto' })[themeMode]);
@@ -858,18 +860,29 @@ function bind() {
 }
 
 function addEntry() {
-    const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
-    if (!host || document.getElementById('dr-entry-open')) return;
+    const host = $('extensions_settings2') || $('extensions_settings');
+    if (!host || $('dr-entry-open')) return;
     const box = document.createElement('div');
-    box.className = 'inline-drawer dr-entry';
-    // 扩展列表入口沿用酒馆标题栏和主题，独立配色仅用于打开后的面板与浮标。
-    // 不留展开区，点标题行直接开面板。
-    box.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open" role="button" tabindex="0">'
-        + '<b>🐥 叽叽家族</b>'
-        + '<div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+    box.id = 'dr-entry';
+    box.className = 'extension_settings dr-entry';
+    box.innerHTML = `
+        <div class="inline-drawer">
+            <div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open"
+                 role="button" tabindex="0" aria-haspopup="dialog" aria-controls="dr-panel">
+                <b class="dr-entry-brand">
+                    <span class="dr-entry-mark"></span>
+                    ${t('plugin.name')}
+                    <small lang="en">Jiji Family</small>
+                </b>
+                <div class="inline-drawer-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false"><path d="m10 6 6 6-6 6"/></svg>
+                </div>
+            </div>
+        </div>`;
+    box.querySelector('.dr-entry-mark').appendChild(ball.querySelector('.dr-bird').cloneNode(true));
     host.appendChild(box);
-    const head = document.getElementById('dr-entry-open');
-    // 阻止冒泡：酒馆的折叠处理器找不到展开区，没必要让它去翻图标状态
+    const head = $('dr-entry-open');
+    // 标题行直接打开面板，跳过酒馆默认的折叠处理。
     head.addEventListener('click', e => { e.stopPropagation(); openPanel(); });
     head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(); } });
 }

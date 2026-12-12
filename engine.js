@@ -16,7 +16,7 @@ import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settl
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.18';
+export const VERSION = '0.8.19';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
