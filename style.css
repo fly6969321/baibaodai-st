@@ -121,6 +121,7 @@
   --entry-mark: #fffaf2;
 }
 #dr-entry .inline-drawer-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;

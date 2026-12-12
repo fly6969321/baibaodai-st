@@ -863,6 +863,33 @@ function bind() {
     relayUI.bind();
 }
 
+// 两个等高入口在手机上可能各占 155.5 个物理像素。让它们的起点相隔
+// 整数个物理像素，边框就会同向取整。只移动内层，外层测距不受修正影响。
+function alignEntry(box, head) {
+    const align = () => {
+        const studio = $('sdgd-root');
+        let top = '';
+        if (studio && studio.parentElement === box.parentElement) {
+            const a = box.getBoundingClientRect(), b = studio.getBoundingClientRect();
+            if (a.height && b.height) {
+                const scale = window.devicePixelRatio || 1;
+                const distance = (b.top - a.top) * scale;
+                const offset = (distance - Math.round(distance)) / scale / (head.currentCSSZoom || 1);
+                if (offset) top = offset + 'px';
+            }
+        }
+        head.style.top = top;
+    };
+    on(window, 'resize', align);
+    if (window.ResizeObserver) {
+        const observer = new window.ResizeObserver(align);
+        observer.observe(box);
+        observer.observe(box.parentElement);
+        cleanups.push(() => observer.disconnect());
+    }
+    align();
+}
+
 function addEntry() {
     const host = $('extensions_settings2') || $('extensions_settings');
     if (!host || $('dr-entry-open')) return;
@@ -886,6 +913,7 @@ function addEntry() {
     box.querySelector('.dr-entry-mark').appendChild(ball.querySelector('.dr-bird').cloneNode(true));
     host.appendChild(box);
     const head = $('dr-entry-open');
+    alignEntry(box, head);
     // 标题行直接打开面板，跳过酒馆默认的折叠处理。
     head.addEventListener('click', e => { e.stopPropagation(); openPanel(); });
     head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(); } });

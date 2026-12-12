@@ -50,6 +50,32 @@ async function succeed() {
     await flushUI();
 }
 
+T.group('扩展栏在小数缩放下与画室等高');
+{
+    const box = document.getElementById('dr-entry'), head = document.getElementById('dr-entry-open');
+    const studio = document.createElement('div');
+    studio.id = 'sdgd-root';
+    box.after(studio);
+    const scale = 3.25, oldScale = window.devicePixelRatio;
+    window.devicePixelRatio = scale;
+    const rect = y => ({ top: y / scale, height: 155.5 / scale });
+    const height = y => Math.round(y + 155.5) - Math.round(y);
+    for (const top of [62.15625, 62.5625]) {
+        const other = top + 171.75;
+        box.getBoundingClientRect = () => rect(top);
+        studio.getBoundingClientRect = () => rect(other);
+        window.dispatchEvent(new window.Event('resize'));
+        const shift = parseFloat(head.style.top) * scale;
+        T.eq('取整后外框等高', height(top + shift), height(other));
+        T.ok('位移最多半个物理像素', Math.abs(shift) <= 0.5);
+    }
+    studio.remove();
+    delete box.getBoundingClientRect;
+    window.devicePixelRatio = oldScale;
+    window.dispatchEvent(new window.Event('resize'));
+    T.eq('单独使用时不偏移', head.style.top, '');
+}
+
 T.group('浮标拖动后恢复固定坐标');
 const ball = document.getElementById('dr-ball');
 ball.getBoundingClientRect = () => ball.classList.contains('hide') ? { left: 0, top: 0, width: 0, height: 0 }
