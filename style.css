@@ -549,6 +549,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-panel { width: 492px; border-radius: 22px; }
 #dr-ball { border-radius: 17px; background: var(--dr-bg2); opacity: 1; box-shadow: var(--dr-shadow); }
 #dr-head-l { display: flex; align-items: center; gap: 11px; }
+#dr-head-l > .dr-bird { font-size: 42px; }
 #dr-panel-head { padding: 14px 16px 12px; background: var(--dr-bg2); }
 #dr-head-t { font-size: 18px; letter-spacing: .045em; color: var(--dr-fg); }
 #dr-head-t small { font-size: 10px; letter-spacing: .01em; }
@@ -559,10 +560,10 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 }
 #dr-panel .dr-tab {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  min-width: 0; min-height: 32px; padding: 4px 3px; border: 1px solid transparent;
+  min-width: 0; min-height: 32px; padding: 2px 3px; border: 1px solid transparent;
   border-radius: 10px; background: transparent; color: var(--dr-fg2); font-size: 12.5px;
 }
-#dr-panel .dr-tab .dr-bird { font-size: 16px; }
+#dr-panel .dr-tab .dr-bird { font-size: 26px; }
 #dr-panel .dr-tab[data-page=chime] { --dr-ink: var(--dr-gold); --dr-tint: var(--dr-honey-paper); }
 #dr-panel .dr-tab[data-page=coord] { --dr-ink: var(--dr-mint); --dr-tint: var(--dr-sage-paper); }
 #dr-panel .dr-tab.on {
@@ -600,7 +601,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
     --dr-panel-top: calc(max(var(--tavo-inset-top-bar, 0px) + 52px, env(safe-area-inset-top)) + 10px);
     top: var(--dr-panel-top) !important;
     --dr-panel-height: min(calc(74dvh + 47px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 9px)); }
-  #dr-panel-head { padding: 9px 12px; } #dr-tabs { margin: 7px 9px 0; }
+  #dr-panel-head { padding: 7px 12px; } #dr-tabs { margin: 7px 9px 0; }
   #dr-panel-body { padding: 8px 9px 12px; } #dr-panel .dr-tab { gap: 5px; }
   #dr-panel .dr-pane { padding: 11px; } #dr-head-t { font-size: 16px; }
 }
@@ -808,9 +809,8 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-chat-dialog:has(#dr-chat-settings:not([hidden])) #dr-chat-empty { display: none; }
 #dr-chat-dialog:has(#dr-chat-settings:not([hidden])) #dr-chat-form { margin-top: auto; }
 @media (max-width: 370px) {
-  #dr-panel-head { padding: 8px; gap: 3px; }
+  #dr-panel-head { padding: 7px 8px; gap: 3px; }
   #dr-head-l, #dr-panel .dr-head-r { gap: 3px; }
-  #dr-head-l > .dr-bird { font-size: 20px; }
   #dr-panel .dr-iconbtn { width: 31px; height: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { #dr-panel .dr-power i::before { transition: none; } }
