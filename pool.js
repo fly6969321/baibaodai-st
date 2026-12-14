@@ -227,7 +227,7 @@ export async function realignPoolSource(options = {}) {
     try {
         const key = H.chatKey(), j = { chatId: key, epoch, deadline: Date.now() + 10000 };
         await guard(j);
-        if (Array.from(jobs).some(job => !job.cancelled)) throw Error('叽叽家族正在处理，请稍后再试');
+        if (Array.from(jobs).some(job => !job.cancelled)) throw Error('咕叽扭蛋正在处理，请稍后再试');
         const s = readState(), p = poolOf(s), ms = H.messages();
         if (String(p.owner) !== String(key) || !p.source || !p.cards.length) throw Error('仅可沿用当前聊天已有的卡池');
         const fresh = await openingSource(j, ms), compared = comparePoolSources(p.source, fresh, ms);

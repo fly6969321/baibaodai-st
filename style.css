@@ -102,86 +102,87 @@
 }
 #dr-ball:active { cursor: grabbing; }
 #dr-ball.hide { display: none; }
-/* 扩展列表入口与叽叽画室对齐，圆体在画室已加载时共用。 */
-#dr-entry {
-  --entry-font: "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
-  --entry-bg: #413c43ed;
-  --entry-ink: #fff7f1;
-  --entry-detail: #f2e6df;
-  --entry-line: #ebd4cb52;
-  --entry-edge: #eeddd93a;
-  --entry-mark: #322f3a;
-}
-#dr-entry[data-theme="day"] {
-  --entry-bg: #fffcf5ec;
-  --entry-ink: #50413e;
-  --entry-detail: #665651;
-  --entry-line: #9e837448;
-  --entry-edge: #b29b8e56;
-  --entry-mark: #fffaf2;
-}
+#dr-entry { margin-bottom: 6px !important; }
 #dr-entry .inline-drawer-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 7px 10px;
-  background: var(--entry-bg);
-  border: 1px solid var(--entry-line);
-  border-bottom-color: var(--entry-edge);
-  border-radius: 10px;
-  color: var(--entry-ink);
-  text-shadow: none;
-  cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    gap: 6px;
+    padding: 2px 5px;
+    border: 1px solid #9e837448;
+    border-bottom-color: #9e83745c;
+    border-radius: 10px;
+    background: #fffcf5ec;
+    color: #50413e;
+    font-family: "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
+    text-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
 }
-/* 酒馆默认的黑色渐变会遮住浅色模式下的深色标题。 */
-#dr-entry .inline-drawer-toggle.inline-drawer-header { background-image: none; }
-#dr-entry .dr-entry-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: inherit;
-  text-shadow: none;
-  font-family: var(--entry-font);
-  white-space: nowrap;
+@media (prefers-color-scheme: dark) {
+    html:not([data-sdg-theme="day"]) #dr-entry .inline-drawer-header {
+        background: #413c43ed;
+        color: #fff7f1;
+        border-color: #ebd4cb52;
+    }
 }
-#dr-entry .dr-entry-brand small {
-  font: 11px/1 var(--entry-font);
-  color: var(--entry-detail);
-  text-shadow: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
+html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
+    background: #413c43ed;
+    color: #fff7f1;
+    border-color: #ebd4cb52;
+}
+#dr-entry .inline-drawer-header > b {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 7px;
+    color: inherit;
+    font: 700 15px/1.25 "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
+    text-shadow: none;
+    white-space: nowrap;
+}
+#dr-entry .inline-drawer-header > b > small {
+    font: 400 11px/1 "DrawGen Round", system-ui, sans-serif;
+    color: inherit;
+    opacity: .85;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 #dr-entry .dr-entry-mark {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--entry-edge);
-  border-radius: 50% 50% 44% 44%;
-  background: var(--entry-mark);
+    display: inline-grid !important;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box !important;
+    width: 42px !important;
+    height: 42px !important;
+    padding: 2px !important;
+    border: 1px solid #e5ddd1 !important;
+    border-radius: 50% !important;
+    background: #fffaf0 !important;
 }
 #dr-entry .inline-drawer-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  color: inherit;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 24px;
+    height: 24px;
+    color: inherit;
 }
 #dr-entry .inline-drawer-icon::before { content: none; }
 #dr-entry .inline-drawer-icon svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
 }
+#dr-entry [role="button"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#dr-entry .dr-bird { font-size: 36px; }
 /* ---------- 面板：非模态浮窗，避开 Tavo 顶栏与输入框 ---------- */
 #dr-panel {
   position: fixed;
@@ -539,21 +540,12 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-rain-history p, #dr-rain-preview-text, #dr-panel #dr-rain-format { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 #dr-panel #dr-rain-format { padding: 9px; font-size: 12px; background: var(--dr-bg); border-radius: 7px; }
 
-/* Chick marks scale from the tab icons to the launcher without loading a font or image. */
 .dr-bird {
-  --plume: #efd398; --rim: #976f48; --cheek: #e7a596; --face: #59434a;
-  display: inline-block; flex: none; position: relative; width: 1.2em; height: 1em;
-  font-size: 28px; border: 1px solid var(--rim); border-radius: 51% 53% 44% 45%;
-  background:
-    radial-gradient(circle at 34% 46%, var(--face) 0 5%, transparent 6.5%),
-    radial-gradient(circle at 67% 46%, var(--face) 0 5%, transparent 6.5%),
-    radial-gradient(ellipse at 21% 64%, var(--cheek) 0 9%, transparent 11%),
-    radial-gradient(ellipse at 80% 64%, var(--cheek) 0 9%, transparent 11%), var(--plume);
+  display: inline-block; flex: none; width: 1em; height: 1em;
+  font-size: 28px; pointer-events: none;
+  background: url("./icon.png") center / contain no-repeat;
 }
-.dr-bird::before { content: ''; position: absolute; left: 39%; top: -17%; width: 23%; height: 22%; background: var(--plume); border: 1px solid var(--rim); border-bottom: 0; border-radius: 80% 10% 40% 10%; transform: rotate(-16deg); }
-.dr-bird i { position: absolute; left: 43%; top: 54%; width: 16%; height: 11%; background: #98613d; border-radius: 42% 42% 70% 70%; }
-#dr-panel .dr-tab[data-page=rain] .dr-bird { --plume: #dbb9c7; --rim: #997487; --cheek: #d5979e; transform: rotate(-6deg); }
-#dr-panel .dr-tab[data-page=coord] .dr-bird, #dr-chat-dialog .dr-bird { --plume: #b9cdbc; --rim: #758c7c; --cheek: #dca89d; }
+#dr-ball .dr-bird { font-size: 36px; }
 #dr-panel { width: 492px; border-radius: 22px; }
 #dr-ball { border-radius: 17px; background: var(--dr-bg2); opacity: 1; box-shadow: var(--dr-shadow); }
 #dr-head-l { display: flex; align-items: center; gap: 11px; }

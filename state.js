@@ -277,7 +277,7 @@ export async function startJob(kind, generationId) {
     const key = H.chatKey(); if (!key) throw Error('当前没有可用聊天');
     if (savingCount()) throw Error('接口设置正在保存，请稍后再试');
     if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key)
-        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('叽叽家族正在处理，请稍后再试');
+        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('咕叽扭蛋正在处理，请稍后再试');
     const module = { draw: 'chime', preview: 'chime', 'pool-build': 'chime', rain: 'rain', 'rain-preview': 'rain', coord: 'coord', chat: 'coord' }[kind];
     checkPower(module);
     const j = createJob({
@@ -289,7 +289,7 @@ export async function startJob(kind, generationId) {
 }
 
 function checkPower(module) {
-    if (!isOn()) throw Error('叽叽家族总开关已关闭');
+    if (!isOn()) throw Error('咕叽扭蛋总开关已关闭');
     if (!isOn(module)) throw Error(({ chime: '空投叽', rain: '捣蛋叽', coord: '弹幕叽' })[module] + '已关闭');
 }
 
@@ -323,7 +323,7 @@ export function powerChanged() {
 export function stop(job) {
     job.cancelled = true;
     try { job.controller.abort(); } catch (_) {}
-    if (job.rejectCancel) job.rejectCancel(Error('叽叽家族任务已取消，旧结果不会投放'));
+    if (job.rejectCancel) job.rejectCancel(Error('咕叽扭蛋任务已取消，旧结果不会投放'));
 }
 
 export function cancelAll() { jobs.forEach(stop); }

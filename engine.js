@@ -16,7 +16,7 @@ import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settl
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.21';
+export const VERSION = '0.8.22';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -191,7 +191,7 @@ export function prepare(event) {
             j = await startJob('prepare', event.generationId);
             if (String(j.chatId) !== String(event.chatId)) { stop(j); return; }
             const timeout = new Promise((_, reject) => {
-                timer = setTimeout(() => { stop(j); reject(Error('叽叽家族准备超时，主回复正常继续')); }, config.prepareTimeout * 1000);
+                timer = setTimeout(() => { stop(j); reject(Error('咕叽扭蛋准备超时，主回复正常继续')); }, config.prepareTimeout * 1000);
             });
             return await Promise.race([pipeline(event, j), timeout, j.cancelPromise]);
         } catch (e) { setDiagnostic(e.message || e); }
@@ -220,7 +220,7 @@ async function manual(kind, fn) {
         if (bootPromise) await bootPromise;
         loadCfg(); j = await startJob(kind);
         const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => { stop(j); reject(Error('叽叽家族任务超时')); }, config.prepareTimeout * 1000);
+            timer = setTimeout(() => { stop(j); reject(Error('咕叽扭蛋任务超时')); }, config.prepareTimeout * 1000);
         });
         return await Promise.race([(async () => {
             const check = checkChannels();

@@ -1,10 +1,10 @@
 {
-  "display_name": "叽叽家族",
+  "display_name": "咕叽扭蛋",
   "loading_order": 100,
   "js": "index.js",
   "generate_interceptor": "baobaodaiGenerationInterceptor",
   "css": "style.css",
   "author": "fly6969321",
-  "version": "0.8.21",
+  "version": "0.8.22",
   "homePage": "https://github.com/fly6969321/baibaodai-st"
 }

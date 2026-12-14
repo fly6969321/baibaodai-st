@@ -895,7 +895,7 @@ function addEntry() {
     if (!host || $('dr-entry-open')) return;
     const box = document.createElement('div');
     box.id = 'dr-entry';
-    box.className = 'extension_settings dr-entry';
+    box.className = 'extension_settings dr-entry guji-entry';
     box.innerHTML = `
         <div class="inline-drawer">
             <div class="inline-drawer-toggle inline-drawer-header" id="dr-entry-open"
@@ -903,7 +903,7 @@ function addEntry() {
                 <b class="dr-entry-brand">
                     <span class="dr-entry-mark"></span>
                     ${t('plugin.name')}
-                    <small lang="en">Jiji Family</small>
+                    <small>v${app().version}</small>
                 </b>
                 <div class="inline-drawer-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" focusable="false"><path d="m10 6 6 6-6 6"/></svg>
@@ -911,7 +911,7 @@ function addEntry() {
             </div>
         </div>`;
     box.querySelector('.dr-entry-mark').appendChild(ball.querySelector('.dr-bird').cloneNode(true));
-    host.appendChild(box);
+    host.insertBefore(box, host.querySelector(':scope > .guji-entry'));
     const head = $('dr-entry-open');
     alignEntry(box, head);
     // 标题行直接打开面板，跳过酒馆默认的折叠处理。

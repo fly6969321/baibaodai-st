@@ -60,7 +60,7 @@ function parseChoice(data, allowPartial) {
     const message = (choice && choice.message) || {};
     const finishReason = String((choice && choice.finish_reason) || '');
     const truncated = finishReason === 'length';
-    if (truncated && !allowPartial) throw Error('叽叽家族输出被截断，请调整模型或提示词');
+    if (truncated && !allowPartial) throw Error('咕叽扭蛋输出被截断，请调整模型或提示词');
     let content = message.content;
     if (Array.isArray(content)) content = content.filter(x => x && x.type === 'text').map(x => x.text).join('\n');
     if (typeof content === 'string' && content.trim()) {
@@ -76,7 +76,7 @@ function parseChoice(data, allowPartial) {
     if (finishReason) detail.push('finish_reason=' + finishReason);
     const keys = Object.keys(message).filter(k => message[k] != null && message[k] !== '');
     if (keys.length) detail.push('返回字段=' + keys.join('/'));
-    throw Error('叽叽家族 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
+    throw Error('咕叽扭蛋 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
 }
 
 async function readError(res) {
@@ -122,7 +122,7 @@ export async function callModel(conn, prompt, body, options) {
     let timer;
     const limit = Math.max(1, Number(options.timeout || 45) * 1000);
     const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => { ctrl.abort(); reject(Error('叽叽家族 API 超时，本轮保留有效旧指令或正常继续')); }, limit);
+        timer = setTimeout(() => { ctrl.abort(); reject(Error('咕叽扭蛋 API 超时，本轮保留有效旧指令或正常继续')); }, limit);
     });
     const work = (async () => {
         if (conn.tavern) {

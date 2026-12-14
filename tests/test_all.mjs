@@ -127,8 +127,8 @@ async function runTurn(env, type, opts) {
     T.ok('入口用酒馆标准标题栏结构（跟随主题样式）', !!document.querySelector('.dr-entry .inline-drawer-toggle.inline-drawer-header'));
     T.ok('入口带画室同款右箭头', !!document.querySelector('.dr-entry .inline-drawer-icon svg'));
     T.ok('入口复用浮标小叽', document.querySelector('#dr-ball .dr-bird').isEqualNode(document.querySelector('.dr-entry .dr-bird')));
-    T.eq('入口英文名', document.querySelector('.dr-entry small').textContent, 'Jiji Family');
-    T.ok('入口标题是加粗的扩展名', /叽叽家族/.test(document.querySelector('.dr-entry b').textContent));
+    T.eq('入口版本', document.querySelector('.dr-entry small').textContent, 'v' + env.engine.VERSION);
+    T.ok('入口标题是加粗的扩展名', /咕叽扭蛋/.test(document.querySelector('.dr-entry b').textContent));
     T.eq('入口没有多余的按钮（只剩标题行）', document.querySelectorAll('.dr-entry button, .dr-entry input').length, 0);
     T.eq('入口没有可展开的内容区', document.querySelectorAll('.dr-entry .inline-drawer-content').length, 0);
     document.getElementById('dr-panel').classList.remove('show');
@@ -637,4 +637,4 @@ function emptyPoolState(extra) {
 
 }
 
-process.exit(T.report('叽叽家族酒馆版 · 回归测试') ? 1 : 0);
+process.exit(T.report('咕叽扭蛋酒馆版 · 回归测试') ? 1 : 0);
