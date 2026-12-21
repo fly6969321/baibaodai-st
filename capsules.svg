@@ -2,12 +2,12 @@
   <g stroke-linecap="round" stroke-linejoin="round">
     <path d="M5 10v6m-3-3h6m23-9 2 3m31 11h6m-3-3v6" fill="none" stroke="#d79c45" stroke-width="2"/>
     <path d="M39 1Q39 6 44 6 39 6 39 11 39 6 34 6 39 6 39 1Z" fill="#ffe49a" stroke="#d89542"/>
-    <g transform="rotate(-21 21 20)" stroke="#84689f" stroke-width="1.5">
+    <g transform="rotate(-21 21 20)" stroke="#87465e" stroke-width="1.5">
       <circle cx="21" cy="20" r="12.5" fill="#fffafa"/>
-      <path d="M8.5 20c.5 17 24.5 17 25 0Z" fill="#c2a3e4"/>
+      <path d="M8.5 20c.5 17 24.5 17 25 0Z" fill="#dfacc0"/>
       <path d="M10 19.5h22" stroke-width="3.4"/>
-      <path d="M10 19.5h22" stroke="#ecdaff"/>
-      <path d="M12 16q1-4 7-6m-5 14 2 3" stroke="#eddcff" stroke-width="2.5"/>
+      <path d="M10 19.5h22" stroke="#f6e3e9"/>
+      <path d="M12 16q1-4 7-6m-5 14 2 3" stroke="#f6e3e9" stroke-width="2.5"/>
       <path d="m21 10 1.5 3 3.5.5-2.6 2.2.6 3.1-3-1.7-3 1.7.6-3.1-2.6-2.2 3.5-.5Z" fill="#ffd47e" stroke="#cf9351" stroke-width=".8"/>
     </g>
     <g transform="rotate(23 50 17)" stroke="#bc7548" stroke-width="1.5">
@@ -18,7 +18,7 @@
       <path d="M43 13q1-3 4-4m-3 12 2 2" stroke="#ffe2bd" stroke-width="2"/>
       <path d="M50 15.5c-7-4-2-8 0-5 2-3 7 1 0 5Z" stroke="none" fill="#e58999"/>
     </g>
-    <path d="M36 26v5m-2.5-2.5h5M61 5l3-3" stroke="#ab85c6" stroke-width="2"/>
+    <path d="M36 26v5m-2.5-2.5h5M61 5l3-3" stroke="#dfacc0" stroke-width="2"/>
     <circle cx="6" cy="28" r="1.8" fill="#e89196"/>
   </g>
 </svg>

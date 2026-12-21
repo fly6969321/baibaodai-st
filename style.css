@@ -206,13 +206,12 @@ html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
 }
 #dr-panel.show { display: flex; }
 #dr-panel * { box-sizing: border-box; }
-/* 顶栏独立用色。中间的扭蛋先让出宽度，四个控件始终分开。 */
+/* 顶栏右侧沿用捣蛋叽的纸色和开关色。窄屏先缩短中间的装饰。 */
 #dr-panel-head {
-  --dr-head-wash: linear-gradient(112deg, #52403a, #443748 54%, #453c5d);
-  --dr-head-text: #f5e8ff;
-  --dr-head-glass: #fff9ff10;
-  --dr-head-edge: #e3c9fa42;
-  --dr-head-track: #ad8acf;
+  --dr-head-wash: linear-gradient(112deg, #52403a, var(--dr-rose-paper) 94%);
+  --dr-head-text: var(--dr-accent);
+  --dr-head-glass: #fff9f910;
+  --dr-head-edge: #dfacc042;
   display: flex; flex: none; align-items: center; gap: 8px;
   padding: 12px 15px 10px;
   background: var(--dr-head-wash);
@@ -220,11 +219,9 @@ html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
   cursor: move; user-select: none; -webkit-user-select: none; touch-action: none;
 }
 #dr-panel[data-theme="day"] #dr-panel-head {
-  --dr-head-wash: linear-gradient(112deg, #ffe4ad, #fff0d9 41%, #eadcf8 94%);
-  --dr-head-text: #594367;
+  --dr-head-wash: linear-gradient(112deg, #ffe4ad, #fff0d9 41%, var(--dr-rose-paper) 94%);
   --dr-head-glass: #fffdf990;
-  --dr-head-edge: #a08caf54;
-  --dr-head-track: #9571b4;
+  --dr-head-edge: #87465e38;
 }
 @layer drHeaderType {
   #dr-panel-head, #dr-panel-head * {
@@ -232,6 +229,9 @@ html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
     font-style: normal !important; text-shadow: none !important;
   }
   #dr-head-t > span {
+    /* 与画室标题共用 975 圆体。单独启用扭蛋时优先使用本机圆体。 */
+    font-family: "DrawGen Title", "DrawGen Round", "DrawGen Common", "DrawGen Extended",
+      "LXGW 975 Yuan SC 500W", "LXGW 975 Yuan SC 400W", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif !important;
     font-size: 19px !important; font-weight: 700 !important; line-height: 1.2 !important;
     color: var(--dr-head-text) !important; letter-spacing: 1px !important;
   }
@@ -266,8 +266,7 @@ html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
   background: currentColor; transform: rotate(-45deg);
 }
 #dr-panel .dr-iconbtn:hover { border-color: currentColor; }
-#dr-panel #dr-master-toggle { width: 34px; --dr-ink: var(--dr-head-track); }
-#dr-panel #dr-master-toggle i::before { background: #fffdf8; }
+#dr-panel #dr-master-toggle { width: 34px; }
 #dr-panel-head button { -webkit-tap-highlight-color: transparent; }
 #dr-panel-head button:active { transform: scale(.94); }
 #dr-panel-head button:focus-visible { outline: 2px solid var(--dr-head-text); outline-offset: 1px; }
