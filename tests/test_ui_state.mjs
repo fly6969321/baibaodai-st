@@ -96,6 +96,21 @@ window.dispatchEvent(new window.Event('resize'));
 document.getElementById('dr-ball-toggle').click();
 T.eq('隐藏后打开仍在同一处', [ball.style.left, ball.style.top], position);
 
+T.group('顶栏独立控件');
+T.eq('总开关与浮窗、配色、关闭按顺序独立显示', [...document.querySelectorAll('#dr-panel-head button')].map(b => b.id),
+    ['dr-master-toggle', 'dr-ball-toggle', 'dr-theme', 'dr-close']);
+T.ok('浮窗键使用扭蛋小鸡', !!document.querySelector('#dr-ball-toggle .dr-bird'));
+const themeButton = document.getElementById('dr-theme');
+const initialMode = themeButton.dataset.mode;
+for (let i = 0; i < 3; i++) {
+    const next = themeButton.dataset.next;
+    T.eq('配色键图标对应下一模式', themeButton.querySelector('use').getAttribute('href'),
+        '#dr-glyph-' + ({ night: 'moon', day: 'sun', auto: 'auto' })[next]);
+    themeButton.click();
+    T.eq('切换到提示的配色', themeButton.dataset.mode, next);
+}
+T.eq('三次切换恢复原有模式', themeButton.dataset.mode, initialMode);
+
 T.group('开关只显示滑钮');
 const switches = [...document.querySelectorAll('.dr-power')];
 T.eq('全家和三个分页共四个开关', switches.length, 4);

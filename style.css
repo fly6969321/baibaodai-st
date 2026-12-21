@@ -206,35 +206,71 @@ html[data-sdg-theme="night"] #dr-entry .inline-drawer-header {
 }
 #dr-panel.show { display: flex; }
 #dr-panel * { box-sizing: border-box; }
+/* 顶栏独立用色。中间的扭蛋先让出宽度，四个控件始终分开。 */
 #dr-panel-head {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--dr-bg2);
+  --dr-head-wash: linear-gradient(112deg, #52403a, #443748 54%, #453c5d);
+  --dr-head-text: #f5e8ff;
+  --dr-head-glass: #fff9ff10;
+  --dr-head-edge: #e3c9fa42;
+  --dr-head-track: #ad8acf;
+  display: flex; flex: none; align-items: center; gap: 8px;
+  padding: 12px 15px 10px;
+  background: var(--dr-head-wash);
   border-bottom: 1px solid var(--dr-line);
-  cursor: move;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-  flex: 0 0 auto;
+  cursor: move; user-select: none; -webkit-user-select: none; touch-action: none;
 }
-#dr-head-l { min-width: 0; }
-#dr-head-t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#dr-head-t small { color: var(--dr-dim); opacity: 1; font-weight: 400; margin-left: 4px; font-size: 11px; }
-#dr-head-s { font-size: 11px; color: var(--dr-dim); margin-top: 1px; }
-.dr-head-r { display: flex; gap: 4px; flex: 0 0 auto; }
+#dr-panel[data-theme="day"] #dr-panel-head {
+  --dr-head-wash: linear-gradient(112deg, #ffe4ad, #fff0d9 41%, #eadcf8 94%);
+  --dr-head-text: #594367;
+  --dr-head-glass: #fffdf990;
+  --dr-head-edge: #a08caf54;
+  --dr-head-track: #9571b4;
+}
+@layer drHeaderType {
+  #dr-panel-head, #dr-panel-head * {
+    font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif !important;
+    font-style: normal !important; text-shadow: none !important;
+  }
+  #dr-head-t > span {
+    font-size: 19px !important; font-weight: 700 !important; line-height: 1.2 !important;
+    color: var(--dr-head-text) !important; letter-spacing: 1px !important;
+  }
+  #dr-head-v {
+    font-size: 11px !important; font-weight: 400 !important; line-height: 1.2 !important;
+    color: var(--dr-dim) !important; letter-spacing: .4px !important;
+  }
+}
+#dr-head-l, #dr-panel .dr-head-r { display: flex; flex: none; align-items: center; gap: 8px; }
+#dr-head-l > .dr-bird { width: 38px; height: 38px; }
+#dr-head-t { display: grid; gap: 1px; white-space: nowrap; }
+#dr-head-v { margin: 0; opacity: 1; font-variant-numeric: tabular-nums; }
+#dr-panel-head .dr-capsules {
+  flex: 0 1 68px; min-width: 0; height: 34px;
+  background: url("./capsules.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+#dr-panel .dr-head-r { margin-left: auto; }
 #dr-panel .dr-iconbtn {
-  width: 27px; height: 27px; padding: 0;
-  border-radius: 8px;
-  border: 1px solid var(--dr-line);
-  background: var(--dr-btn);
-  color: var(--dr-fg);
-  font-size: 13px; line-height: 1;
-  cursor: pointer;
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; min-width: 0; padding: 0; margin: 0;
+  background: var(--dr-head-glass); color: var(--dr-head-text);
+  border: 1px solid var(--dr-head-edge); border-radius: 50%;
+  cursor: pointer; touch-action: manipulation;
 }
+#dr-panel .dr-iconbtn .dr-glyph { width: 17px; height: 17px; }
+#dr-panel #dr-ball-toggle .dr-bird { width: 23px; height: 23px; }
+#dr-panel #dr-ball-toggle[aria-pressed="true"] { background: #fff5dc; border-color: #e9c595; }
+#dr-ball-toggle[aria-pressed="false"] .dr-bird { filter: grayscale(1); opacity: .48; }
+#dr-ball-toggle[aria-pressed="false"]::after {
+  content: ""; position: absolute; width: 23px; height: 2px; border-radius: 2px;
+  background: currentColor; transform: rotate(-45deg);
+}
+#dr-panel .dr-iconbtn:hover { border-color: currentColor; }
+#dr-panel #dr-master-toggle { width: 34px; --dr-ink: var(--dr-head-track); }
+#dr-panel #dr-master-toggle i::before { background: #fffdf8; }
+#dr-panel-head button { -webkit-tap-highlight-color: transparent; }
+#dr-panel-head button:active { transform: scale(.94); }
+#dr-panel-head button:focus-visible { outline: 2px solid var(--dr-head-text); outline-offset: 1px; }
 /* ---------- 页签：分段控件 ---------- */
 #dr-tabs {
   display: flex;
@@ -543,17 +579,11 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 .dr-bird {
   display: inline-block; flex: none; width: 1em; height: 1em;
   font-size: 28px; pointer-events: none;
-  background: url("./icon.png?v=0.8.24") center / contain no-repeat;
+  background: url("./icon.png?v=0.8.25") center / contain no-repeat;
 }
 #dr-ball .dr-bird { font-size: 36px; }
 #dr-panel { width: 492px; border-radius: 22px; }
 #dr-ball { border-radius: 17px; background: var(--dr-bg2); opacity: 1; box-shadow: var(--dr-shadow); }
-#dr-head-l { display: flex; align-items: center; gap: 11px; }
-#dr-head-l > .dr-bird { font-size: 42px; }
-#dr-panel-head { padding: 14px 16px 12px; background: var(--dr-bg2); }
-#dr-head-t { font-size: 18px; letter-spacing: .045em; color: var(--dr-fg); }
-#dr-head-t small { font-size: 10px; letter-spacing: .01em; }
-#dr-panel .dr-iconbtn { width: 31px; height: 31px; font-size: 15px; border-radius: 11px; }
 #dr-tabs {
   margin: 8px 13px 0; padding: 2px; gap: 2px;
   border: 1px solid var(--dr-line); border-radius: 13px; background: var(--dr-bg2);
@@ -601,9 +631,9 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
     --dr-panel-top: calc(max(var(--tavo-inset-top-bar, 0px) + 52px, env(safe-area-inset-top)) + 10px);
     top: var(--dr-panel-top) !important;
     --dr-panel-height: min(calc(74dvh + 47px), calc(100dvh - var(--dr-panel-top) - var(--tavo-inset-bottom-input, 0px) - env(safe-area-inset-bottom) - 9px)); }
-  #dr-panel-head { padding: 7px 12px; } #dr-tabs { margin: 7px 9px 0; }
+  #dr-tabs { margin: 7px 9px 0; }
   #dr-panel-body { padding: 8px 9px 12px; } #dr-panel .dr-tab { gap: 5px; }
-  #dr-panel .dr-pane { padding: 11px; } #dr-head-t { font-size: 16px; }
+  #dr-panel .dr-pane { padding: 11px; }
 }
 
 /* Each chick has its own ink and paper, shared by the first card and settings. */
@@ -619,19 +649,6 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
   display: block; width: 18px; height: 18px; fill: none; stroke: currentColor;
   stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
-#dr-head-l { gap: 8px; }
-#dr-head-t { line-height: 1.25; }
-#dr-head-t small { display: block; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
-#dr-panel .dr-head-r { padding: 2px; gap: 4px; }
-#dr-panel .dr-iconbtn {
-  width: 34px; height: 34px; display: grid; place-items: center;
-  border: 1px solid var(--dr-line); border-radius: 12px 12px 10px 10px;
-  background: var(--dr-field); color: var(--dr-dim);
-}
-#dr-panel #dr-ball-toggle[aria-pressed=true] { background: var(--dr-sage-paper); color: var(--dr-mint); }
-#dr-panel #dr-theme { background: var(--dr-honey-paper); color: var(--dr-gold); }
-#dr-panel #dr-theme[data-mode=night] { background: var(--dr-rose-paper); color: var(--dr-accent); }
-#dr-panel .dr-iconbtn:hover { border-color: currentColor; }
 #dr-panel .dr-power {
   appearance: none; flex: none; display: inline-grid; place-items: center;
   width: 42px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 8px;
@@ -808,9 +825,17 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-chat-empty { min-height: 0; overflow-y: auto; padding: 12px; }
 #dr-chat-dialog:has(#dr-chat-settings:not([hidden])) #dr-chat-empty { display: none; }
 #dr-chat-dialog:has(#dr-chat-settings:not([hidden])) #dr-chat-form { margin-top: auto; }
-@media (max-width: 370px) {
-  #dr-panel-head { padding: 7px 8px; gap: 3px; }
-  #dr-head-l, #dr-panel .dr-head-r { gap: 3px; }
-  #dr-panel .dr-iconbtn { width: 31px; height: 32px; }
+@media (max-width: 400px) {
+  #dr-panel-head { padding-inline: 11px; gap: 6px; }
+  #dr-head-l, #dr-panel .dr-head-r { gap: 6px; }
+}
+@media (max-width: 350px) {
+  #dr-panel-head { padding-inline: 8px; }
+  #dr-panel-head .dr-capsules { display: none; }
+  #dr-panel .dr-head-r { gap: 4px; }
+}
+@media (max-width: 305px) {
+  #dr-head-l > .dr-bird { width: 31px; height: 31px; }
+  @layer drHeaderType { #dr-head-t > span { font-size: 16px !important; } }
 }
 @media (prefers-reduced-motion: reduce) { #dr-panel .dr-power i::before { transition: none; } }

@@ -63,10 +63,10 @@ function applyTheme() {
     if (entry) entry.dataset.theme = theme;
     const button = $('dr-theme');
     button.dataset.mode = themeMode;
-    button.querySelector('use').setAttribute('href', '#dr-glyph-' + ({ day: 'sun', night: 'moon', auto: 'auto' })[themeMode]);
     const labels = { auto: '跟随系统', day: '浅色', night: '深色' };
     const next = themeMode === 'auto' ? (system === 'day' ? 'night' : 'day') : themeMode === system ? 'auto' : system;
     button.dataset.next = next;
+    button.querySelector('use').setAttribute('href', '#dr-glyph-' + ({ day: 'sun', night: 'moon', auto: 'auto' })[next]);
     button.title = '当前' + labels[themeMode] + '，切换为' + labels[next];
     button.setAttribute('aria-label', button.title);
 }
@@ -922,7 +922,7 @@ function addEntry() {
 export async function mountPanel() {
     if (document.getElementById('dr-panel')) return;
     const base = new URL('.', import.meta.url).href;
-    const res = await fetch(base + 'panel.html');
+    const res = await fetch(base + 'panel.html', { cache: 'no-cache' });
     if (!res.ok) throw Error('panel.html 读取失败 HTTP ' + res.status);
     const holder = document.createElement('div');
     holder.id = 'dr-root';
