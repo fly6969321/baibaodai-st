@@ -137,6 +137,60 @@ await test('改楼失败、格式错误和目标过期均保留原数据', async
     assert.equal(state().dingTurns.length, history);
 });
 
+await test('等待改楼时被隐藏的楼层和已改为系统消息的楼层均保留原文', async () => {
+    env.ctx.saveChat = async () => {};
+    const msg = env.ctx.chat[0], history = state().dingTurns.length;
+    for (const key of ['is_system', 'type']) {
+        let release;
+        waitForModel = new Promise(resolve => { release = resolve; });
+        answer(once('不要覆盖旧安排'), { floor: 0, from: '行李箱', to: '木箱' });
+        const pending = chat('修改第0楼的行李箱');
+        await new Promise(resolve => setImmediate(resolve));
+        if (key === 'is_system') msg.is_system = true;
+        else msg.extra.type = 'system';
+        release(); waitForModel = null;
+        await assert.rejects(pending, /已变化/);
+        msg.is_system = false; delete msg.extra.type;
+        assert.equal(msg.mes, '门口有一只行李箱。');
+        assert.equal(state().dingTurns.length, history);
+    }
+});
+
+await test('酒馆明确返回保存失败时回滚，旧楼省略 swipe_id 时只更新第一分支', async () => {
+    const msg = env.ctx.chat[0], history = state().dingTurns.length;
+    delete msg.swipe_id;
+    answer(null, { floor: 0, from: '行李箱', to: '木箱' });
+    env.ctx.saveChat = async () => false;
+    await assert.rejects(chat('修改第0楼的行李箱'), /保存失败/);
+    assert.equal(msg.mes, '门口有一只行李箱。');
+    assert.equal(state().dingTurns.length, history);
+    assert.equal(msg.swipe_info[0].extra.display_text, '分支缓存');
+    env.ctx.saveChat = async () => {};
+    await chat('修改第0楼的行李箱');
+    assert.equal(msg.mes, '门口有一只木箱。');
+    assert.deepEqual(msg.swipes, [msg.mes, '另一种开场']);
+    assert.equal(msg.swipe_info[0].extra.display_text, undefined);
+    answer(null, { floor: 0, from: '木箱', to: '行李箱' });
+    await chat('修改第0楼的木箱');
+    msg.swipe_id = 0;
+});
+
+await test('空分支列表按普通楼处理，越界分支拒绝改写', async () => {
+    const msg = env.ctx.chat[0], branches = msg.swipes;
+    msg.swipes = [];
+    answer(null, { floor: 0, from: '行李箱', to: '木箱' });
+    await chat('修改第0楼的行李箱');
+    assert.equal(msg.mes, '门口有一只木箱。');
+    assert.deepEqual(msg.swipes, []);
+    msg.mes = branches[0];
+    msg.swipes = branches;
+    msg.swipe_id = 2;
+    await assert.rejects(chat('修改第0楼的行李箱'), /分支已变化/);
+    assert.equal(msg.mes, '门口有一只行李箱。');
+    assert.equal(msg.swipes.length, 2);
+    msg.swipe_id = 0;
+});
+
 await test('同聊天等待时改楼和切换聊天，丢弃过期编辑及迟到回包', async () => {
     let release;
     waitForModel = new Promise(resolve => { release = resolve; });

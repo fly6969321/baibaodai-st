@@ -68,7 +68,8 @@ function validateEdit(e, targets, request, ms) {
     const discussing = /(?:只聊|先聊|聊聊|讨论|考虑|你觉得|要不要|是否应该|怎么|如何|假如|如果).{0,24}(?:改|换|重写|删|润色|纠正|补写)|(?:改|换|重写|删|润色).{0,24}(?:合适吗|怎么样|好不好|你觉得)/;
     if (!snap || !/(改|换|润色|重写|删掉|删除|纠正|补写|\b(?:edit|rewrite|replace)\b)/i.test(intent)
         || denied.test(intent) || discussing.test(intent)) throw Error('请在同一条私聊里点名要修改的楼号和改法');
-    if (!live || live.raw !== snap.raw || live.raw.mes !== snap.original || live.swipeId !== snap.swipeId) throw Error('该楼内容或分支已变化，请按新正文再说一次');
+    if (!live || live.hidden || live.role !== snap.role || live.raw !== snap.raw ||
+        live.raw.mes !== snap.original || live.swipeId !== snap.swipeId) throw Error('该楼内容或分支已变化，请按新正文再说一次');
     const from = snap.original.indexOf(e.from);
     if (from < 0 || from !== snap.original.lastIndexOf(e.from)) throw Error('要替换的原文未能唯一匹配，原楼已保留');
     const updated = snap.original.slice(0, from) + e.to + snap.original.slice(from + e.from.length);
@@ -157,8 +158,11 @@ export async function sendDingChat(request, expectedChat, generating) {
             if (result.direction && previous.coordText) s.revision++;
             let restore;
             if (edit) {
-                const original = edit.raw.mes, swipe = edit.raw.swipe_id;
-                const hasSwipes = Array.isArray(edit.raw.swipes) && Number.isInteger(swipe);
+                const original = edit.raw.mes, swipe = edit.raw.swipe_id ?? 0;
+                const hasSwipes = Array.isArray(edit.raw.swipes) && edit.raw.swipes.length > 0;
+                if (!Number.isInteger(swipe) || swipe < 0 || (hasSwipes ? swipe >= edit.raw.swipes.length : swipe !== 0)) {
+                    throw Error('该楼分支已变化，请重新打开聊天再试');
+                }
                 const oldSwipe = hasSwipes ? edit.raw.swipes[swipe] : undefined;
                 // Tavern restores swipe_info.extra when the player switches back.
                 const caches = [edit.raw.extra, edit.raw.swipe_info?.[swipe]?.extra]
@@ -175,7 +179,10 @@ export async function sendDingChat(request, expectedChat, generating) {
             }
             try {
                 H.writeRawState(s); syncVars(s);
-                if (edit) { owner.updateMessageBlock(edit.floor, edit.raw); await owner.saveChat(); }
+                if (edit) {
+                    owner.updateMessageBlock(edit.floor, edit.raw);
+                    if (await owner.saveChat() === false) throw Error('保存失败，请稍后再试');
+                }
             } catch (error) {
                 if (expectedChat === H.chatKey() && job.epoch === epoch) {
                     if (edit && edit.raw.mes === edit.updated) restore();
