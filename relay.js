@@ -55,14 +55,14 @@ function isNetworkError(e) {
     return !!e && e.name !== 'AbortError' && (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e.message || '')));
 }
 
-function parseChoice(data, allowPartial) {
-    const choice = data && data.choices && data.choices[0];
-    const message = (choice && choice.message) || {};
-    const finishReason = String((choice && choice.finish_reason) || '');
-    const truncated = finishReason === 'length';
+function parseChoice(data, allowPartial, extracted) {
+    const choice = data?.choices?.[0];
+    const message = choice?.message || {};
+    const finishReason = String(choice?.finish_reason || data?.stop_reason || data?.candidates?.[0]?.finishReason || '');
+    const truncated = /^(?:length|max_tokens|max_output_tokens)$/i.test(finishReason);
     if (truncated && !allowPartial) throw Error('咕叽扭蛋输出被截断，请调整模型或提示词');
-    let content = message.content;
-    if (Array.isArray(content)) content = content.filter(x => x && x.type === 'text').map(x => x.text).join('\n');
+    let content = message.content ?? extracted;
+    if (Array.isArray(content)) content = content.filter(x => x && x.type === 'text' && !x.thought).map(x => x.text).join('\n');
     if (typeof content === 'string' && content.trim()) {
         return { content: allowPartial ? content : content.trim(), truncated, fromReasoning: false, finishReason };
     }
@@ -76,7 +76,9 @@ function parseChoice(data, allowPartial) {
     if (finishReason) detail.push('finish_reason=' + finishReason);
     const keys = Object.keys(message).filter(k => message[k] != null && message[k] !== '');
     if (keys.length) detail.push('返回字段=' + keys.join('/'));
-    throw Error('咕叽扭蛋 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
+    const error = Error('咕叽扭蛋 API 没返回可用内容' + (detail.length ? '（' + detail.join('，') + '）' : '') + '；换个模型再试');
+    error.truncated = truncated;
+    throw error;
 }
 
 async function readError(res) {
@@ -128,10 +130,8 @@ export async function callModel(conn, prompt, body, options) {
         if (conn.tavern) {
             const { data, api } = await requestTavern(conn.tavern, payload, ctrl.signal);
             const choice = data?.choices?.[0];
-            if (choice?.message) return { ...parseChoice(data, options.allowPartial), via: 'tavern' };
-            const content = ctx().extractMessageFromData?.(data, api) || choice?.text;
-            const finish_reason = choice?.finish_reason || (data?.stop_reason === 'max_tokens' ? 'length' : data?.stop_reason);
-            return { ...parseChoice({ choices: [{ message: { content }, finish_reason }] }, options.allowPartial), via: 'tavern' };
+            const extracted = choice?.message ? undefined : ctx().extractMessageFromData?.(data, api) || choice?.text;
+            return { ...parseChoice(data, options.allowPartial, extracted), via: 'tavern' };
         }
         let via = 'direct';
         let data;

@@ -35,9 +35,9 @@ ctx.chatCompletionSettings.impersonation_prompt = '酒馆自带的帮答词';
 ctx.chatCompletionSettings.chat_completion_source = 'custom';
 ctx.getChatCompletionModel = () => 'main';
 const siteCalls = [];
-const response = replies => ({ choices: [{ message: { content: JSON.stringify({ replies }) } }] });
+const response = replies => ({ choices: [{ message: { content: JSON.stringify({ replies }) }, finish_reason: 'length' }] });
 ctx.ChatCompletionService = {
-    presetToGeneratePayload: async (_, __, data) => data,
+    presetToGeneratePayload: async (preset, _, data) => ({ ...data, max_tokens: preset.openai_max_tokens }),
     sendRequest: async data => { siteCalls.push(data); return response(['“你呢？”']); },
 };
 let profiles = [{ id: 'two', name: '第二站', model: 'site-default', api: 'custom', 'api-url': 'https://two.test/v1' }];
@@ -45,7 +45,7 @@ ctx.CONNECT_API_MAP = { custom: { selected: 'openai', source: 'custom' } };
 ctx.ConnectionManagerRequestService = {
     getSupportedProfiles: () => profiles,
     async sendRequest(id, messages, maxTokens, options, overrides) {
-        siteCalls.push({ id, messages, options, overrides }); return response(['“两个人撑一把？”']);
+        siteCalls.push({ id, messages, maxTokens, options, overrides }); return response(['“两个人撑一把？”']);
     },
 };
 const plan = { reply: '{"replies":["“走吗？”","我摇了摇头。","我摇了摇头。","/send test","{{run}}","第三条","第四条","第五条","第六条"]}' };
@@ -75,6 +75,7 @@ update('dr-reply-intent', '嘴硬一点');
 await go();
 assert.equal(calls.length, 1);
 assert.equal(calls[0].body.model, 'talk');
+assert.equal(calls[0].body.max_tokens, 16384);
 assert.equal(choices().length, 6);
 assert.equal(choices()[5].lastChild.textContent, '第六条');
 assert.equal(choices()[1].lastChild.textContent, '我摇了摇头。');
@@ -96,6 +97,68 @@ assert.equal($('send_textarea').value, '未发送的草稿\n我抬手拦了辆�
 assert.deepEqual([native, inputs, sent, ctx.chat.length, dialog.open], [0, 1, 0, 4, false]);
 assert.deepEqual(readState(), original);
 console.log('✓ 菜单嵌套点击、忽略旧条数、一次显示六条、重试保留、重新生成避重、草稿和剧情隔离');
+
+// Same connection as the private chat, but only reply generation may salvage
+// complete alternatives. A length flag by itself does not invalidate the body.
+const savedPrompt = loadCfg().replyPrompt;
+const replyStatus = () => $('dr-reply-status').textContent;
+const beforeLength = calls.length;
+const draft = $('send_textarea').value;
+const first = '“说好叫我\\接你，还带了张写着 "A,B" 的纸？”\n\n*我可没答应。*';
+plan.finishReason = 'length';
+plan.reply = JSON.stringify({ replies: ['我接过伞。', '“我可以等。”'] });
+clickMenu();
+await go();
+assert.deepEqual(choices().map(b => b.lastChild.textContent), ['我接过伞。', '“我可以等。”']);
+assert.doesNotMatch(replyStatus(), /中途|截断|上限/);
+plan.reply = '{"replies":[' + JSON.stringify(first) + ',"我抬手去拿\\';
+await go();
+assert.deepEqual(choices().map(b => b.lastChild.textContent), [first]);
+assert.match(replyStatus(), /已保留 1 条完整回复/);
+assert.equal($('dr-reply-generate').textContent, '换一批');
+plan.reply = '{"replies":["还没写完';
+await go();
+assert.match(replyStatus(), /达到上限/);
+assert.deepEqual(choices().map(b => b.lastChild.textContent), [first]);
+plan.contentEmpty = true;
+plan.reasoning = '{"replies":["不要显示这段"]}';
+await go();
+assert.match(replyStatus(), /上限.*思考/);
+assert.doesNotMatch(dialog.textContent, /不要显示这段/);
+delete plan.reasoning;
+await go();
+assert.match(replyStatus(), /上限.*未返回正文/);
+delete plan.contentEmpty;
+assert.equal(calls.length, beforeLength + 5);
+assert.equal($('send_textarea').value, draft);
+assert.deepEqual([native, sent, inputs], [0, 0, 1]);
+assert.deepEqual(readState(), original);
+$('dr-reply-close').click();
+plan.reply = '{"replies":["/send now","{{run}}","<think>隐藏</think>","不完整';
+await assert.rejects(ask(), /上限/);
+plan.reply = '{"reasoning":"不要显示","replies":["也不猜测结构",';
+await assert.rejects(ask(), /上限/);
+plan.reply = '["已完成的第一段。\\n\\n“走吧。”","下一条\\u7';
+assert.deepEqual((await ask()).replies, ['已完成的第一段。\n\n“走吧。”']);
+console.log('✓ 沿用聊天收到 length 时先验正文，完整两条、第二条截断、无正文和纯思考均不自动重试');
+
+const dividerPrompt = '请给两条回复，两条回复之间仅用单独一行的 --- 分隔。';
+await app.saveCfg({ replyPrompt: dividerPrompt });
+plan.finishReason = 'stop';
+plan.reply = '我停了下来。\r\n\r\n“走吗？”\r\n---\r\n*他在等我吗？*\r\n\r\n“再等会儿吧。”';
+const dividerResult = await ask();
+assert.deepEqual(dividerResult.replies, ['我停了下来。\r\n\r\n“走吗？”', '*他在等我吗？*\r\n\r\n“再等会儿吧。”']);
+assert.doesNotMatch(calls.at(-1).body.messages[0].content, /JSON/);
+plan.finishReason = 'length';
+plan.reply = '“走吧。”\n---\n我刚想说';
+assert.deepEqual((await ask()).replies, ['“走吧。”']);
+plan.reply = '<think>未完成的分析\n---\n正文';
+await assert.rejects(ask(), /上限/);
+delete plan.finishReason;
+await app.saveCfg({ replyPrompt: savedPrompt });
+plan.reply = '正文\n---\n正文';
+await assert.rejects(ask(), /格式/);
+console.log('✓ 明确指定分隔符时保留自然段，截断时丢弃未结束的末条，默认继续按 JSON 校验');
 
 $('mes_impersonate').click();
 assert.equal(dialog.open, true);
@@ -128,6 +191,7 @@ assert.equal($('dr-reply-generate').textContent, '换一批');
 assert.doesNotMatch($('dr-reply-status').textContent, /收到|不足/);
 assert.match(calls.at(-1).url,/helper\.test/);
 assert.equal(calls.at(-1).body.model, 'deepseek-chat');
+assert.equal(calls.at(-1).body.max_tokens, 16384);
 assert.ok(calls.at(-1).body.messages[0].content.startsWith(customPrompt + '\n'));
 assert.doesNotMatch(JSON.stringify(calls.at(-1).body.messages), /回复条数|恰好包含|[0-9]+ 条/);
 assert.match(calls.at(-1).body.messages[0].content, /replies/);
@@ -145,7 +209,9 @@ await app.bindTavern('reply', 'model:["custom","main"]');
 await assert.rejects(ask(), /剧情主模型/);
 assert.equal(siteCalls.length, 0);
 await app.bindTavern('reply', 'model:["custom","mini"]');
-await ask(); assert.equal(siteCalls[0].model, 'mini');
+assert.deepEqual((await ask()).replies, ['“你呢？”']);
+assert.equal(siteCalls[0].model, 'mini');
+assert.equal(siteCalls[0].max_tokens, 16384);
 open();
 const site = $('dr-reply-source');
 site.value = 'profile:two'; site.dispatchEvent(new Event('change')); await flush();
@@ -155,6 +221,8 @@ model.value = 'glm-5.3-200k'; model.dispatchEvent(new Event('change')); await fl
 assert.equal(apiConfig('reply',loadCfg()).model, 'glm-5.3-200k');
 await go();
 assert.equal(siteCalls[1].id,'two');
+assert.equal(siteCalls[1].maxTokens, 16384);
+assert.equal(choices()[0].lastChild.textContent, '“两个人撑一把？”');
 assert.equal(siteCalls[1].overrides.model, 'glm-5.3-200k');
 assert.equal(siteCalls[1].options.includePreset, false);
 assert.equal(apiConfig('chat').model,'talk');

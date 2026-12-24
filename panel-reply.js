@@ -101,7 +101,9 @@ export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty }
             number.textContent = i + 1; body.textContent = text;
             row.append(number, body); return row;
         }));
-        status($('send_textarea')?.value ? '点选后追加到原草稿，不会自动发送。' : '点选填入酒馆输入框，不会自动发送。');
+        const hint = $('send_textarea')?.value ? '点选后追加到原草稿，不会自动发送。' : '点选填入酒馆输入框，不会自动发送。';
+        if (result.partial) status('输出中途结束，已保留 ' + result.replies.length + ' 条完整回复。' + hint, 'warn');
+        else status(hint);
     }
 
     on(native, 'click', async () => {
