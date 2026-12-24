@@ -956,7 +956,7 @@ export async function mountPanel() {
     });
 
     tavernUI = createTavernUI({ panel, app, on, msg, refresh });
-    replyUI = createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, prefs, remember });
+    replyUI = createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty });
     chatUI = createChatUI({ $, on, app, msg, saveFields, recordEdit, getChat: () => currentChat });
     bind();
     addEntry();

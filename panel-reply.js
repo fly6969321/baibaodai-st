@@ -3,7 +3,7 @@ import { streamStatus, toast } from './host.js';
 import { bindConnection } from './panel-connection.js';
 import { replyIsCurrent, replyModelIssue, replyOwner } from './reply.js';
 
-export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, prefs, remember }) {
+export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty }) {
     const connection = bindConnection('reply', { $, on, app, msg, saveFields, recordEdit });
     const dialog = $('dr-reply-dialog'), intent = $('dr-reply-intent'), list = $('dr-reply-list');
     const native = $('dr-reply-native');
@@ -11,23 +11,8 @@ export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, 
     const generate = $('dr-reply-generate'), promptBox = $('dr-reply-prompt-box');
     const status = (text, kind) => msg('dr-reply-status', text, kind);
     let owner = '', pending = null, batch = null;
-    let count = [1, 2, 3, 4, 5].includes(prefs.replyCount) ? prefs.replyCount : 3;
 
-    const counts = [1, 2, 3, 4, 5].map(n => {
-        const button = document.createElement('button');
-        button.type = 'button'; button.textContent = n;
-        button.setAttribute('aria-label', n + ' 条');
-        on(button, 'click', () => {
-            count = prefs.replyCount = n; remember(); controls();
-        });
-        $('dr-reply-count').append(button);
-        return button;
-    });
     function controls() {
-        counts.forEach((b, i) => {
-            b.disabled = !!pending;
-            b.setAttribute('aria-pressed', String(i + 1 === count));
-        });
         intent.disabled = toggle.disabled = !!pending;
         promptBox.hidden = !!pending;
         generate.textContent = pending ? '停止生成' : batch ? '换一批' : '生成回复';
@@ -107,7 +92,7 @@ export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, 
         close(); $('dr-panel').classList.remove('show');
         field.focus(); field.setSelectionRange(value.length, value.length);
     }
-    function showReplies(result, requested) {
+    function showReplies(result) {
         batch = result;
         list.replaceChildren(...result.replies.map((text, i) => {
             const row = document.createElement('button'), number = document.createElement('span');
@@ -116,8 +101,7 @@ export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, 
             number.textContent = i + 1; body.textContent = text;
             row.append(number, body); return row;
         }));
-        const prefix = result.replies.length < requested ? '收到 ' + result.replies.length + ' 条。' : '';
-        status(prefix + ($('send_textarea')?.value ? '点选后追加到原草稿，不会自动发送。' : '点选填入酒馆输入框，不会自动发送。'));
+        status($('send_textarea')?.value ? '点选后追加到原草稿，不会自动发送。' : '点选填入酒馆输入框，不会自动发送。');
     }
 
     on(native, 'click', async () => {
@@ -160,8 +144,8 @@ export function createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, 
         pending = request;
         showSettings(false); promptBox.open = false; controls(); status('弹幕叽正在想怎么接话…');
         try {
-            const result = await app().suggestReplies({ count, intent: intent.value, previous: batch, signal: request.signal }, owner);
-            if (pending === request && dialog.open && replyIsCurrent(result)) showReplies(result, count);
+            const result = await app().suggestReplies({ intent: intent.value, previous: batch, signal: request.signal }, owner);
+            if (pending === request && dialog.open && replyIsCurrent(result)) showReplies(result);
         } catch (e) {
             if (pending === request) status(e.message || String(e), 'err');
         } finally {

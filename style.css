@@ -578,7 +578,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 .dr-bird {
   display: inline-block; flex: none; width: 1em; height: 1em;
   font-size: 28px; pointer-events: none;
-  background: url("./icon.png?v=0.8.27") center / contain no-repeat;
+  background: url("./icon.png?v=0.8.28") center / contain no-repeat;
 }
 #dr-ball .dr-bird { font-size: 36px; }
 #dr-panel { width: 492px; border-radius: 22px; }
@@ -883,15 +883,10 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 #dr-reply-scroll label[for=dr-reply-intent] small { font-size: 11px; color: var(--dr-dim); font-weight: 400; }
 #dr-reply-scroll textarea { display: block; margin: 0; font-size: 14px; line-height: 1.6; }
 #dr-reply-scroll textarea:focus { border-color: var(--dr-ink); }
-#dr-reply-dialog .dr-reply-actions { display: flex; align-items: stretch; gap: 10px; margin: 10px 0 0; }
-#dr-reply-count { display: flex; flex: 1; gap: 2px; min-width: 0; padding: 2px; border: 1px solid var(--dr-line); background: var(--dr-field); border-radius: 10px; }
-#dr-reply-count button {
-  flex: 1; margin: 0; padding: 0; min-width: 0; min-height: 30px; font-size: 14px; cursor: pointer;
-  border: 1px solid transparent; border-radius: 7px; color: var(--dr-fg2); background: transparent;
+#dr-reply-dialog #dr-reply-generate {
+  display: block; width: 100%; min-height: 36px; margin: 10px 0 0; text-align: center;
+  background: var(--dr-ink); color: var(--dr-bg2); font-size: 13px;
 }
-#dr-reply-count button[aria-pressed=true]::after { content: "条"; font-size: 11px; margin-left: 2px; }
-#dr-reply-count button[aria-pressed=true] { flex: 1.4; font-weight: 700; color: var(--dr-ink); background: var(--dr-tint); border-color: var(--dr-ink); }
-#dr-reply-dialog #dr-reply-generate { width: 32%; padding: 5px 2px; background: var(--dr-ink); color: var(--dr-bg2); font-size: 13px; }
 #dr-reply-status { margin: 10px 0 4px; color: var(--dr-fg2); }
 #dr-reply-status.err { color: var(--dr-err); }
 #dr-reply-status.warn { color: var(--dr-warn); }
