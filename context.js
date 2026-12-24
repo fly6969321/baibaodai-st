@@ -10,18 +10,19 @@ function loreKeys(e) {
     return Array.isArray(keys) ? keys : [];
 }
 
-export async function loreExcerpt(story) {
+export async function loreExcerpt(story, limit = 5000) {
     const entries = await H.loreEntries();
     const lore = [];
     let size = 0;
     for (const e of entries) {
+        if (size >= limit) break;
         if (!e || e.disable === true || e.enabled === false) continue;
         const name = String(e.comment || e.name || '');
         if (SKIP_LORE.test(name)) continue;
         const relevant = e.constant === true || e.strategy === 'constant'
             || loreKeys(e).some(k => String(k).trim() && story.toLowerCase().indexOf(String(k).toLowerCase()) >= 0);
-        if (!relevant || size >= 5000) continue;
-        const txt = H.cut(name + '：' + (e.content || ''), Math.min(1600, 5000 - size));
+        if (!relevant) continue;
+        const txt = H.cut(name + '：' + (e.content || ''), Math.min(1600, limit - size));
         lore.push(txt); size += txt.length;
     }
     return lore;

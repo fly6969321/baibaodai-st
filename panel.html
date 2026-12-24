@@ -10,7 +10,7 @@
 <symbol id="dr-glyph-sliders" viewBox="0 0 24 24"><path d="M4 7h6m6 0h4M4 17h2m6 0h8"/><circle cx="13" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></symbol>
 <symbol id="dr-glyph-book" viewBox="0 0 24 24"><path d="M4 5q4-2 8 1 4-3 8-1v14q-4-2-8 1-4-3-8-1Z"/><path d="M12 6v14"/></symbol>
 </defs></svg>
-<button type="button" id="dr-ball" data-dr-i18n-title="repair.attr.0" data-dr-i18n-aria-label="repair.attr.0"><span class="dr-bird" aria-hidden="true"></span></button>
+<button type="button" id="dr-ball" data-dr-i18n-title="ui.ball" data-dr-i18n-aria-label="ui.ball"><span class="dr-bird" aria-hidden="true"></span></button>
 <div id="dr-panel" data-theme="day" role="dialog" data-dr-i18n-aria-label="repair.attr.0">
   <div id="dr-panel-head">
     <div id="dr-head-l"><span class="dr-bird" aria-hidden="true"></span>
@@ -259,8 +259,13 @@
     <div class="dr-page" id="dr-page-coord">
       <section class="dr-pane" id="dr-coord-controls"><div class="dr-delivery-head"><h5 data-dr-i18n="layout.coord"></h5><button type="button" class="dr-power" id="dr-coord-on" data-power="coord" role="switch" aria-checked="true" aria-label="弹幕叽开关"><i aria-hidden="true"></i></button></div>
         <div class="dr-lead-actions">
-          <button type="button" class="dr-btn pri" id="dr-chat-open">和弹幕叽聊聊</button>
+          <button type="button" class="dr-btn" id="dr-chat-open">和叽聊聊</button>
+          <button type="button" class="dr-btn pri" id="dr-reply-open" aria-haspopup="dialog" aria-controls="dr-reply-dialog">帮我回复</button>
           <button type="button" class="dr-btn" id="dr-coord-run"><span data-dr-i18n="repair.label.45"></span></button>
+        </div>
+        <div class="dr-reply-native-row">
+          <span id="dr-reply-native-label">接管酒馆「AI 帮答」</span>
+          <button type="button" id="dr-reply-native" role="switch" aria-checked="true" aria-labelledby="dr-reply-native-label"><i aria-hidden="true"></i></button>
         </div>
         <div class="dr-msg" id="dr-msg3"></div>
         <h5 data-fold="coordout"><span class="dr-fold-icon" aria-hidden="true"><svg class="dr-glyph" aria-hidden="true" viewBox="0 0 24 24"><use href="#dr-glyph-book"></use></svg></span><span data-dr-i18n="repair.label.48"></span><span class="dr-caret">▾</span></h5>
@@ -294,6 +299,47 @@
         </div>
       </section></div>
   </div>
+<dialog id="dr-reply-dialog" aria-labelledby="dr-reply-title">
+  <header class="dr-reply-head">
+    <span class="dr-bird" aria-hidden="true"></span>
+    <div><strong id="dr-reply-title">帮我回复</strong>
+      <button type="button" id="dr-reply-settings-toggle" aria-controls="dr-reply-settings" aria-expanded="false"><span id="dr-reply-model-name"></span><span class="dr-chat-chevron" aria-hidden="true"></span></button>
+    </div>
+    <button type="button" id="dr-reply-close" aria-label="关闭帮答" autofocus><svg class="dr-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#dr-glyph-close"></use></svg></button>
+  </header>
+  <div id="dr-reply-scroll">
+    <section id="dr-reply-settings" hidden aria-label="帮答模型设置">
+      <label class="dr-sw"><input type="checkbox" id="dr-reply-reuse" data-config="replyUseChat">沿用弹幕叽的聊天模型</label>
+      <div id="dr-reply-connection">
+        <label class="dr-field"><span>API 地址</span><input type="text" id="dr-reply-url" data-config="replyApiUrl" placeholder="https://relay.example/v1"></label>
+        <label class="dr-field"><span>密钥</span><input type="password" id="dr-reply-key" data-config="replyApiKey" autocomplete="off" placeholder="sk-…"></label>
+        <label class="dr-field"><span>模型 ID</span><input type="text" id="dr-reply-model" data-config="replyModel" placeholder="手填或拉取模型"></label>
+        <div class="dr-api-row"><button class="dr-btn sm" type="button" id="dr-reply-models">拉取模型</button><select id="dr-reply-model-list" aria-label="选择帮答模型" hidden></select></div>
+      </div>
+      <button class="dr-btn sm" type="button" id="dr-reply-settings-save">保存帮答模型</button>
+      <div class="dr-msg" id="dr-reply-config-msg" role="status"></div>
+    </section>
+    <div id="dr-reply-issue" class="dr-msg warn" role="status"></div>
+    <label class="dr-field" for="dr-reply-intent"><span>回复意图 <small>选填</small></span>
+      <textarea id="dr-reply-intent" rows="2" maxlength="1000" placeholder="比如，嘴上说不去，手已经伸向外套。"></textarea>
+    </label>
+    <div class="dr-reply-actions">
+      <div id="dr-reply-count" role="group" aria-label="回复条数"></div>
+      <button type="button" class="dr-btn pri" id="dr-reply-generate">生成回复</button>
+    </div>
+    <div id="dr-reply-status" class="dr-msg" role="status"></div>
+    <div id="dr-reply-list"></div>
+    <details id="dr-reply-prompt-box">
+      <summary>帮答提示词</summary>
+      <label class="dr-field"><textarea id="dr-reply-prompt" data-config="replyPrompt" rows="6" aria-label="帮答提示词"></textarea></label>
+      <div class="dr-row">
+        <button type="button" class="dr-btn pri sm" id="dr-reply-prompt-save">保存提示词</button>
+        <button type="button" class="dr-btn sm" id="dr-reply-prompt-default">恢复默认</button>
+      </div>
+      <div class="dr-msg" role="status" id="dr-reply-prompt-msg"></div>
+    </details>
+  </div>
+</dialog>
 <dialog id="dr-chat-dialog" aria-labelledby="dr-chat-title">
   <header class="dr-chat-head">
     <span class="dr-bird" aria-hidden="true"></span>

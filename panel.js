@@ -5,12 +5,13 @@ import { activeReports, rainVersionAt } from './rain-selection.js';
 import { currentFile } from './card-records.js';
 import { ctx } from './host.js';
 import { createTavernUI } from './panel-tavern.js';
+import { createReplyUI } from './panel-reply.js';
 import { createChatUI } from './panel-chat.js';
 import { createRelayUI } from './panel-api.js';
 
 const PREFS_KEY = 'com.fly6969321.director.panel.v1';
 
-let panel = null, ball = null, relayUI = null, chatUI = null, tavernUI = null;
+let panel = null, ball = null, relayUI = null, chatUI = null, replyUI = null, tavernUI = null;
 let cleanups = [], disposed = false, refreshId = 0, currentChat = null, snap = null;
 const dirty = new Set(), inputRevision = new Map();
 let pending = 0, poll = null, pollCount = 0;
@@ -127,7 +128,7 @@ function setupDrag(target, element, launcher) {
         // A native HTML drag cancels the pointer before pointerup can save its position.
         e.preventDefault();
         const r = element.getBoundingClientRect();
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+        drag = { started: Date.now(), id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
         try { target.setPointerCapture(e.pointerId); } catch (_) {}
     });
     on(target, 'pointermove', e => {
@@ -138,16 +139,19 @@ function setupDrag(target, element, launcher) {
     });
     on(target, 'pointerup', e => {
         if (!drag || drag.id !== e.pointerId) return;
-        const moved = drag.moved; drag = null;
+        const moved = drag.moved;
+        const quickReply = launcher && !moved && Date.now() - drag.started >= 450;
+        drag = null;
         if (moved) {
             const r = element.getBoundingClientRect();
             prefs[launcher ? 'ball' : 'panel'] = { x: r.left, y: r.top };
             remember();
         }
         if (launcher) {
-            suppressUntil = moved ? Date.now() + 500 : 0;
+            suppressUntil = moved || quickReply ? Date.now() + 500 : 0;
             e.stopPropagation();
-            if (moved) e.preventDefault();
+            if (moved || quickReply) e.preventDefault();
+            if (quickReply) replyUI.open();
         }
     });
     const cancel = e => {
@@ -159,9 +163,10 @@ function setupDrag(target, element, launcher) {
     on(target, 'pointercancel', cancel);
     on(target, 'lostpointercapture', cancel);
     if (launcher) {
+        on(target, 'contextmenu', e => e.preventDefault());
         on(target, 'click', e => {
             e.preventDefault(); e.stopPropagation();
-            if (e.detail === 0 || Date.now() > suppressUntil) openPanel();
+            if (!$('dr-reply-dialog').open && (e.detail === 0 || Date.now() > suppressUntil)) openPanel();
         });
     }
 }
@@ -507,6 +512,7 @@ function render(r) {
     panel.querySelectorAll('[data-dynamic-only]').forEach(e => { e.hidden = usesPool(s, c); });
     tavernUI.render(c);
     chatUI.render(r);
+    replyUI.render(r);
     relayUI.renderRelays(c);
     ['chime', 'coord', 'rain'].forEach(kind => {
         const sig = relayUI.signatureOf(kind);
@@ -732,7 +738,8 @@ function bind() {
         on(head, 'keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
     });
     panel.querySelectorAll('input,select,textarea').forEach(e => { on(e, 'input', () => { recordEdit(e); }); });
-    on(window, 'baobaodai:open', () => { openPanel(); });
+    on(window, 'baobaodai:open', openPanel);
+    on(window, 'baobaodai:reply', replyUI.open);
     on(window, 'baobaodai:updated', refresh);
     on(window, 'resize', clampAll);
     for (const button of panel.querySelectorAll('[data-power]')) on(button, 'click', () => togglePower(button));
@@ -834,6 +841,7 @@ function bind() {
     click('dr-preset-save', 'dr-preset-msg', a => saveFields(a, '#dr-preset'));
     [['dr-pool-prompt-default', 'dr-chime-prompt', 'poolPrompt', 'dr-prompt-msg'],
         ['dr-rain-prompt-default', 'dr-rain-prompt', 'rainPrompt', 'dr-rain-prompt-msg'],
+        ['dr-reply-prompt-default', 'dr-reply-prompt', 'replyPrompt', 'dr-reply-prompt-msg'],
         ['dr-coord-prompt-default', 'dr-preset', 'coordPreset', 'dr-preset-msg']].forEach(fields => {
         on($(fields[0]), 'click', () => {
             const runtime = app();
@@ -843,6 +851,7 @@ function bind() {
             msg(fields[3], t('prompt.loaded'), 'ok');
         });
     });
+    click('dr-reply-prompt-save', 'dr-reply-prompt-msg', a => saveFields(a, '#dr-reply-prompt'));
     click('dr-rain-prompt-save', 'dr-rain-prompt-msg', a => saveFields(a, '#dr-rain-prompt'));
     click('dr-chime-prompt-save', 'dr-prompt-msg', a => saveFields(a, '#dr-chime-prompt'));
     click('dr-tone-save', 'dr-msg3', a => saveText(a, 'dr-tone', 'setTone'));
@@ -947,6 +956,7 @@ export async function mountPanel() {
     });
 
     tavernUI = createTavernUI({ panel, app, on, msg, refresh });
+    replyUI = createReplyUI({ $, on, app, msg, saveFields, recordEdit, dirty, prefs, remember });
     chatUI = createChatUI({ $, on, app, msg, saveFields, recordEdit, getChat: () => currentChat });
     bind();
     addEntry();
@@ -956,7 +966,7 @@ export async function mountPanel() {
     if (hv && app()) hv.textContent = 'v' + app().version;
 
     window.__baobaodaiPanelDispose = () => {
-        chatUI.close();
+        replyUI.close(); chatUI.close();
         closeResetDialog();
         closeRealignDialog();
         disposed = true; clearInterval(poll); tavernUI.dispose();

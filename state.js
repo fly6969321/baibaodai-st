@@ -273,15 +273,19 @@ export function change(fn, job) {
     });
 }
 
+// 场外私聊和帮答共用一个请求位，均不占用剧情投放的请求位。
+function isChatJob(kind) { return kind === 'chat' || kind === 'reply'; }
+
 export async function startJob(kind, generationId) {
     const key = H.chatKey(); if (!key) throw Error('当前没有可用聊天');
     if (savingCount()) throw Error('接口设置正在保存，请稍后再试');
     if (Array.from(jobs).some(j => !j.cancelled && String(j.chatId) === String(key)
-        && (j.kind === 'chat') === (kind === 'chat'))) throw Error('咕叽扭蛋正在处理，请稍后再试');
-    const module = { draw: 'chime', preview: 'chime', 'pool-build': 'chime', rain: 'rain', 'rain-preview': 'rain', coord: 'coord', chat: 'coord' }[kind];
+        && isChatJob(j.kind) === isChatJob(kind))) throw Error('咕叽扭蛋正在处理，请稍后再试');
+    const module = { draw: 'chime', preview: 'chime', 'pool-build': 'chime', rain: 'rain', 'rain-preview': 'rain', coord: 'coord', chat: 'coord', reply: 'coord' }[kind];
     checkPower(module);
+    const routes = isChatJob(kind) ? [kind] : ['rain', 'chime', 'coord'];
     const j = createJob({
-        module, connections: { rain: H.clone(apiConfig('rain')), chime: H.clone(apiConfig('chime')), coord: H.clone(apiConfig('coord')), chat: H.clone(apiConfig('chat')) },
+        module, connections: Object.fromEntries(routes.map(route => [route, H.clone(apiConfig(route))])),
         kind, chatId: key, cardKey: H.cardKey(), epoch, generationId: generationId || '', cancelled: false,
         deadline: Date.now() + config.prepareTimeout * 1000,
     });
@@ -335,7 +339,7 @@ export function localEdit(fn, expectedChatId, { keepChat = false } = {}) {
     const key = H.chatKey();
     if (!key) throw Error('当前没有可用聊天');
     if (expectedChatId != null && String(key) !== String(expectedChatId)) throw Error('聊天已切换，未执行操作');
-    for (const job of jobs) if (!keepChat || job.kind !== 'chat') stop(job);
+    for (const job of jobs) if (!keepChat || !isChatJob(job.kind)) stop(job);
     const j = { chatId: key, epoch, deadline: Date.now() + 10000 };
     return change(fn, j);
 }

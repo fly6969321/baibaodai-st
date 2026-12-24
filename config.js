@@ -1,7 +1,7 @@
 import { tavernConnection } from './tavern-models.js';
 import { readRawCfg, writeRawCfg, cut, clone } from './host.js';
 import { relayBase, clearDirectCache } from './relay.js';
-import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT } from './prompts.js';
+import { COORD_PROMPT, LEGACY_COORD_PROMPT, LEGACY_POOL_PROMPT, POOL_PROMPT, CHIME_PROMPT, RAIN_PROMPT, REPLY_PROMPT } from './prompts.js';
 
 export const DEFAULTS = {
     familyEnabled: true, rainEnabled: true,
@@ -18,6 +18,7 @@ export const DEFAULTS = {
     coordApiUrl: '', coordApiKey: '', coordModel: '', coordUseEye: true,
     tavernBindings: {},
     rainUseEye: true, rainRelayId: '', rainModel: '', rainPrompt: RAIN_PROMPT,
+    replyNative: true, replyPrompt: REPLY_PROMPT, replyUseChat: true, replyApiUrl: '', replyApiKey: '', replyModel: '',
     chatUseCoord: true, chatApiUrl: '', chatApiKey: '', chatModel: '',
 };
 
@@ -30,7 +31,7 @@ function bool(x, d) { return x === undefined ? d : x === true || x === 'true' ||
 
 export function normalizeCfg(raw) {
     const c = Object.assign({}, DEFAULTS, raw || {});
-    ['familyEnabled', 'rainEnabled', 'chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord', 'rainUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
+    ['familyEnabled', 'rainEnabled', 'chimeEnabled', 'coordEnabled', 'coordPatrol', 'coordUseEye', 'chatUseCoord', 'replyUseChat', 'replyNative', 'rainUseEye'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.chimeMode = c.poolModeVersion === 1 && raw && raw.poolModeVersion === 1 && raw.chimeMode === 'dynamic' ? 'dynamic' : 'pool';
     c.poolModeVersion = 1;
     c.chimeN = int(c.chimeN, 5, 1, 50); c.chimeCandidates = int(c.chimeCandidates, 3, 2, 5);
@@ -39,7 +40,8 @@ export function normalizeCfg(raw) {
     c.chimeTimeout = int(c.chimeTimeout, 35, 5, 120); c.coordTimeout = int(c.coordTimeout, 45, 5, 120);
     c.prepareTimeout = int(c.prepareTimeout, 80, 10, 180);
     if (['half', 'once', 'stay'].indexOf(c.chimeLifeMode) < 0) c.chimeLifeMode = 'half';
-    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel', 'rainModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
+    ['eyeApiUrl', 'eyeApiKey', 'eyeModel', 'coordApiUrl', 'coordApiKey', 'coordModel', 'chatApiUrl', 'chatApiKey', 'chatModel', 'replyApiUrl', 'replyApiKey', 'replyModel', 'rainModel'].forEach(k => { c[k] = String(c[k] || '').trim(); });
+    c.replyPrompt = String(c.replyPrompt || '').trim() || REPLY_PROMPT;
     c.rainPrompt = String(c.rainPrompt || '').trim() || RAIN_PROMPT;
     const reference = String(c.rainReference || '').trim();
     if (reference && !c.rainPrompt.includes(reference)) {
@@ -111,12 +113,16 @@ export function loadCfg() { config = readCfg(); return config; }
 
 export function apiConfig(kind, source) {
     const c = source || config;
-    const timeout = (kind === 'coord' || kind === 'chat') ? c.coordTimeout : c.chimeTimeout;
+    const timeout = ['coord', 'chat', 'reply'].includes(kind) ? c.coordTimeout : c.chimeTimeout;
     if (c.tavernBindings?.[kind]) return tavernConnection(c.tavernBindings[kind], timeout);
     if (kind === 'coord' && c.coordUseEye && c.tavernBindings?.chime) return { ...apiConfig('chime', c), timeout };
     if (kind === 'rain') {
         if (c.rainUseEye !== false) return apiConfig('chime', c);
         return { url: c.rainApiUrl, key: c.rainApiKey, model: c.rainModel, timeout: c.chimeTimeout };
+    }
+    if (kind === 'reply') {
+        if (c.replyUseChat !== false) return apiConfig('chat', c);
+        return { url: c.replyApiUrl, key: c.replyApiKey, model: c.replyModel, timeout };
     }
     if (kind === 'chat') {
         if (c.chatUseCoord) return apiConfig('coord', c);
@@ -140,7 +146,7 @@ export function apiConfig(kind, source) {
 export function configured(conn) { return conn.tavern ? conn.available : !!(conn.url && conn.model); }
 
 export function bindTavern(kind, key) {
-    if (!['chime', 'coord', 'rain', 'chat'].includes(kind)) throw Error('未知模块');
+    if (!['chime', 'coord', 'rain', 'chat', 'reply'].includes(kind)) throw Error('未知模块');
     if (key && !tavernConnection(key).available) throw Error('酒馆站点已变化，请重新选择');
     return commitCfg(next => { next.tavernBindings = { ...next.tavernBindings, [kind]: key }; });
 }
@@ -177,13 +183,14 @@ export function saveCfg(patch) {
     patch = clone(patch || {});
     const expected = patch.expectedRevision; delete patch.expectedRevision;
     const keys = Object.keys(patch);
-    if (keys.length && keys.every(k => ['familyEnabled', 'chimeEnabled', 'rainEnabled', 'coordEnabled'].includes(k))) {
+    if (keys.length && keys.every(k => ['familyEnabled', 'chimeEnabled', 'rainEnabled', 'coordEnabled', 'replyNative'].includes(k))) {
         return cfgSerial(() => {
             const fresh = readCfg();
             if (expected !== undefined && expected !== fresh.relayRevision) throw Error('配置已变化，请重新载入');
             const next = normalizeCfg({ ...fresh, ...patch });
             writeRawCfg(next); config = next;
-            hooks.powerChanged(); hooks.notify();
+            if (keys.some(k => k !== 'replyNative')) hooks.powerChanged();
+            hooks.notify();
             return { ok: true, revision: next.relayRevision };
         });
     }
@@ -205,6 +212,7 @@ export function saveCfg(patch) {
         });
         Object.assign(next, patch);
         if (patch.chatApiUrl) relayBase(patch.chatApiUrl);
+        if (patch.replyApiUrl) relayBase(patch.replyApiUrl);
         if ('poolDrawCategory' in patch && !('poolDrawCategories' in patch)) delete next.poolDrawCategories;
     }, expected);
 }
@@ -264,6 +272,6 @@ export function repairRelays(confirmed) {
     });
 }
 
-export function getDefaultPrompts() { return { poolPrompt: POOL_PROMPT, coordPreset: COORD_PROMPT, rainPrompt: RAIN_PROMPT }; }
+export function getDefaultPrompts() { return { poolPrompt: POOL_PROMPT, coordPreset: COORD_PROMPT, rainPrompt: RAIN_PROMPT, replyPrompt: REPLY_PROMPT }; }
 export function faultText() { return configFault; }
 export function savingCount() { return configSaving; }

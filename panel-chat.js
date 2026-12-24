@@ -1,9 +1,11 @@
+import { bindConnection } from './panel-connection.js';
 import { apiConfig, isOn } from './config.js';
 import { formatReply } from './chat-format.js';
 
 export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit }) {
     const dialog = $('dr-chat-dialog'), input = $('dr-chat-input'), log = $('dr-chat-log');
-    let sending = null, modelRequest = 0, drawn = '', context = null;
+    const connection = bindConnection('chat', { $, on, app, msg, saveFields, recordEdit });
+    let sending = null, drawn = '', context = null;
 
     function bubble(who, text, receipt) {
         const row = document.createElement('article'), label = document.createElement('small');
@@ -55,12 +57,11 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         if (context !== key) {
             if (!r.chatId) close();
             input.value = ''; sending = null; drawn = ''; context = key;
-            msg('dr-chat-status', ''); msg('dr-chat-config-msg', '');
-            modelRequest++; $('dr-chat-model-list').replaceChildren(); $('dr-chat-model-list').hidden = true;
+            msg('dr-chat-status', ''); connection.reset();
         }
         $('dr-chat-open').disabled = !r.chatId;
         $('dr-chat-model-name').textContent = apiConfig('chat', r.cfg).model || '待选择聊天模型';
-        $('dr-chat-connection').hidden = $('dr-chat-reuse').checked;
+        connection.render();
         $('dr-chat-send').disabled = !isOn('coord', r.cfg) || !r.chatId || !!sending;
         if (!dialog.open) return;
         const turns = r.records.dingTurns || [], sig = JSON.stringify([turns, sending?.text]);
@@ -93,40 +94,6 @@ export function createChatUI({ $, on, app, msg, saveFields, getChat, recordEdit 
         if (window.matchMedia?.('(pointer:fine)').matches) input.focus();
     });
     on($('dr-chat-close'), 'click', close);
-    on($('dr-chat-reuse'), 'change', () => { $('dr-chat-connection').hidden = $('dr-chat-reuse').checked; });
-    on($('dr-chat-url'), 'input', () => {
-        modelRequest++; $('dr-chat-model-list').replaceChildren(); $('dr-chat-model-list').hidden = true;
-        if ($('dr-chat-key').value === app().snapshot().cfg.chatApiKey) {
-            $('dr-chat-key').value = ''; recordEdit($('dr-chat-key'));
-        }
-    });
-    on($('dr-chat-key'), 'input', () => { modelRequest++; $('dr-chat-model-list').replaceChildren(); $('dr-chat-model-list').hidden = true; });
-    on($('dr-chat-settings-save'), 'click', async () => {
-        try {
-            await saveFields(app(), '#dr-chat-settings [data-config]');
-            msg('dr-chat-config-msg', '聊天模型已保存', 'ok');
-        } catch (e) { msg('dr-chat-config-msg', e.message, 'err'); }
-    });
-    on($('dr-chat-model-list'), 'change', () => {
-        if (!$('dr-chat-model-list').value) return;
-        $('dr-chat-model').value = $('dr-chat-model-list').value; recordEdit($('dr-chat-model'));
-    });
-    on($('dr-chat-models'), 'click', async () => {
-        const request = ++modelRequest, url = $('dr-chat-url').value.trim(), key = $('dr-chat-key').value.trim();
-        msg('dr-chat-config-msg', '正在读取可用模型…');
-        try {
-            const { models } = await app().listModels('chat', { relayDraft: { url, key } });
-            if (request !== modelRequest) return;
-            const menu = $('dr-chat-model-list'), first = document.createElement('option');
-            first.value = ''; first.textContent = '选择聊天模型';
-            menu.replaceChildren(first, ...models.map(id => {
-                const item = document.createElement('option'); item.value = item.textContent = id; return item;
-            }));
-            menu.value = models.includes($('dr-chat-model').value) ? $('dr-chat-model').value : '';
-            menu.hidden = false;
-            msg('dr-chat-config-msg', '已载入 ' + models.length + ' 个模型');
-        } catch (e) { if (request === modelRequest) msg('dr-chat-config-msg', e.message, 'err'); }
-    });
     on($('dr-chat-form'), 'submit', async e => {
         e.preventDefault();
         if (sending || !input.value.trim() || !getChat() || !isOn('coord', app().snapshot().cfg)) return;

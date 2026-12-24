@@ -4,6 +4,7 @@ import { prepare, finish, onChatChanged, onChatClosed, invalidateGrounding, rebo
 import { mountPanel } from './panel.js';
 import { CHIME_VAR, COORD_VAR, chimeText, coordText, setDiagnostic, notify, epoch, readState, deliveryForReroll, bindReplayVariable, releaseReplayVariable, validRainReplay } from './state.js';
 import { sendDingChat, currentChatCue, consumeChatCue } from './dingchat.js';
+import { suggestReplies } from './reply.js';
 import { moveCardRecords } from './card-records.js';
 import { rainCue, consumeRain, settleRainHistory } from './rain.js';
 
@@ -300,7 +301,9 @@ function register() {
 
 async function start() {
     if (!H.hasCtx()) { setTimeout(start, 400); return; }
-    app.sendDingChat = (message, chatId) => sendDingChat(message, chatId, () => !!active && !active.ended);
+    const generating = () => !!active && !active.ended;
+    app.sendDingChat = (message, chatId) => sendDingChat(message, chatId, generating);
+    app.suggestReplies = (request, owner) => suggestReplies(request, owner, generating);
     window.__baobaodaiApp = app;
     globalThis.baobaodaiGenerationInterceptor = generationInterceptor;
     try { register(); } catch (e) { H.toast('error', '咕叽扭蛋接入酒馆事件失败：' + (e.message || e)); return; }

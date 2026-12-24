@@ -5,7 +5,7 @@ export function createTavernUI({ panel, app, on, msg, refresh }) {
     const sections = [];
     for (const [kind, selector] of [
         ['chime', '[data-foldbody="eyeapi"]'], ['rain', '[data-foldbody="rainapi"]'],
-        ['coord', '[data-foldbody="coordapi"]'], ['chat', '#dr-chat-settings'],
+        ['coord', '[data-foldbody="coordapi"]'], ['chat', '#dr-chat-settings'], ['reply', '#dr-reply-settings'],
     ]) {
         const host = panel.querySelector(selector), local = document.createElement('div');
         local.append(...host.childNodes);
