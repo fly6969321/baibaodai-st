@@ -49,7 +49,9 @@ export function normalizeCfg(raw) {
     }
     delete c.rainReference;
     c.chimePrompt = String(c.chimePrompt || CHIME_PROMPT);
-    const oldCoordinatorPrompts = [LEGACY_COORD_PROMPT, COORD_PROMPT.replace('弹幕叽', '场外小叮当')];
+    // Compare the entire previous built-in prompt. Never edit a user's own length instruction.
+    const previous = COORD_PROMPT.replace('无需介入的栏目', '全文不超过350字；无需介入的栏目');
+    const oldCoordinatorPrompts = [LEGACY_COORD_PROMPT, previous, previous.replace('弹幕叽', '场外小叮当'), COORD_PROMPT.replace('弹幕叽', '场外小叮当')];
     if (!String(c.coordPreset || '').trim() || oldCoordinatorPrompts.includes(c.coordPreset)) c.coordPreset = COORD_PROMPT;
     ['poolAutoInit', 'poolPlotOn', 'poolEmotionOn', 'poolNsfwOn', 'poolAdults'].forEach(k => { c[k] = bool(c[k], DEFAULTS[k]); });
     c.poolPrompt = cut(String(c.poolPrompt || '').trim() && c.poolPrompt !== LEGACY_POOL_PROMPT ? c.poolPrompt : POOL_PROMPT, 4000);

@@ -5,9 +5,6 @@ import { loreExcerpt } from './context.js';
 import { epoch, guard, jobs, notify, startJob, stop } from './state.js';
 import { bindingParts, siteIdentity, tavernConnection } from './tavern-models.js';
 
-// One request covers the whole batch, including any tokens spent on reasoning.
-const REPLY_MAX_TOKENS = 16384;
-
 function instructions(prompt, separated) {
     const format = separated
         ? '直接输出各条正文，候选之间用单独一行 --- 分隔，同一条内保留自然分段。'
@@ -103,7 +100,7 @@ function parseReplies(answer, previous, separated) {
     const key = s => s.replace(/\s+/g, '');
     const seen = new Set(previous.map(key)), replies = [];
     for (const value of items) {
-        if (typeof value !== 'string' || value.length > 4000) continue;
+        if (typeof value !== 'string') continue;
         const line = value.trim();
         if (!line || /^(?:\/|!send\b)|\{\{|<!--|<\/?(?:think|thinking|reasoning|system|assistant|developer|user|script)\b/i.test(line)) continue;
         if (seen.has(key(line))) continue;
@@ -152,9 +149,7 @@ export async function suggestReplies({ intent = '', previous, signal }, owner, g
             '避开上一批写法': avoid.map(t => H.cut(t, 120)), '本次回复意图': intent.trim(),
         };
         const separated = /(?:---[^\n]{0,32}分[隔割]|分[隔割][^\n]{0,32}---)/.test(replyPrompt);
-        const answer = await ask(job, 'reply', instructions(replyPrompt, separated), JSON.stringify(input), {
-            maxTokens: REPLY_MAX_TOKENS, allowPartial: true,
-        });
+        const answer = await ask(job, 'reply', instructions(replyPrompt, separated), JSON.stringify(input), { allowPartial: true });
         check();
         return { ...batch, ...parseReplies(answer, avoid, separated) };
     } catch (error) {

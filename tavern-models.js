@@ -135,6 +135,13 @@ export async function modelListRequest(site) {
     return { route: chatRoute, body };
 }
 
+// Native Claude requires a response budget. Only reuse the user's Tavern
+// setting for that API, never infer a budget from the selected model's name.
+function claudeBudget(c, profile) {
+    const preset = profile?.preset && c.getPresetManager?.('openai')?.getCompletionPresetByName?.(profile.preset);
+    return preset?.openai_max_tokens ?? c.chatCompletionSettings?.openai_max_tokens;
+}
+
 export async function requestTavern(key, payload, signal) {
     const c = ctx(), { site, model, source } = bindingParts(key);
     if (signal.aborted) throw Error('酒馆请求已取消');
@@ -143,22 +150,32 @@ export async function requestTavern(key, payload, signal) {
         if (!profile) throw Error('所选酒馆连接配置不可用，请重新选择');
         const overrides = { temperature: payload.temperature };
         if (model) overrides.model = model;
-        const data = await c.ConnectionManagerRequestService.sendRequest(id, payload.messages, payload.max_tokens,
+        const api = c.CONNECT_API_MAP?.[profile.api];
+        const budget = (api?.source ?? profile.api) === 'claude' ? claudeBudget(c, profile) : undefined;
+        const data = await c.ConnectionManagerRequestService.sendRequest(id, payload.messages, budget,
             { stream: false, extractData: false, includePreset: false, signal }, overrides);
-        return { data, api: c.CONNECT_API_MAP?.[profile.api]?.selected || 'openai' };
+        return { data, api: api?.selected || 'openai' };
     }
     const live = current(c);
     if (site !== 'current' || !live || (source && source !== live.source)) throw Error('酒馆当前接口已变更或不可用，请重新选择模型');
     if (live.type) {
         const data = await c.TextCompletionService.processRequest({
             api_type: live.type, api_server: c.getTextGenServer(live.type), model: model || live.model || undefined,
-            prompt: payload.messages, stream: false, max_tokens: payload.max_tokens, temperature: payload.temperature,
+            prompt: payload.messages, stream: false, temperature: payload.temperature,
         }, {}, false, signal);
         return { data, api: 'textgenerationwebui' };
     }
     const service = c.ChatCompletionService;
-    const data = await service.presetToGeneratePayload({ temperature: payload.temperature, openai_max_tokens: payload.max_tokens },
-        {}, { model: model || live.model || null, messages: payload.messages, stream: false });
+    const data = { ...await service.presetToGeneratePayload({ temperature: payload.temperature }, {},
+        { model: model || live.model || null, messages: payload.messages, stream: false }) };
+    // The preset builder can copy main-story limits, including a different
+    // field for reasoning models. Strip them only from this request.
+    if (live.source !== 'claude') {
+        delete data.max_tokens;
+        delete data.max_completion_tokens;
+        delete data.max_output_tokens;
+        delete data.max_new_tokens;
+    }
     if (signal.aborted) throw Error('酒馆请求已取消');
     return { data: await service.sendRequest(data, false, signal), api: 'openai' };
 }

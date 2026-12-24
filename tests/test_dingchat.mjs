@@ -41,6 +41,7 @@ await test('私聊使用独立连接和模型，延续历史，闲聊不动正�
     assert.equal(H.getChatVar(S.COORD_VAR), '');
     assert.match(calls.at(-1).url, /private\.test/);
     assert.equal(calls.at(-1).body.model, 'chat-only');
+    assert.ok(!Object.hasOwn(calls.at(-1).body, 'max_tokens'));
     assert.match(calls.at(-1).body.messages[1].content, /他刚才真的很嘴硬/);
 });
 
@@ -68,6 +69,29 @@ await test('聊天记录的列表、加粗、段落和引用均按文档结构�
     assert.equal(body.querySelector('blockquote').textContent, '开门了吗？');
     assert.equal(body.querySelectorAll('p').length, 2);
     assert.equal(body.querySelector('img'), null);
+});
+
+await test('私聊正文与剧情安排保留到末尾，指令仍清理宏', async () => {
+    const reply = '这是一条长回复。'.repeat(800) + '正文结束';
+    const instruction = '先听清楚再决定。'.repeat(200) + '{{标记}}安排结束';
+    plan.reply = JSON.stringify({ reply, direction: once(instruction) });
+    await chat('让这条安排在下一轮生效');
+    assert.equal(state().dingTurns.at(-1).assistant, reply);
+    assert.equal(state().chatCue.text, instruction.replace('{{标记}}', '｛｛标记｝｝'));
+    answer(once('')); await chat('清掉一次性安排');
+});
+
+await test('站点标记截断时保留私聊文字，不改楼、不下达新指令、不重试', async () => {
+    const before = calls.length, floor = env.ctx.chat[0].mes;
+    plan.finishReason = 'length';
+    answer(once('不要投放'), { floor: 0, from: '旧箱子', to: '新箱子' });
+    await chat('修改第0楼的旧箱子');
+    assert.equal(state().dingTurns.at(-1).assistant, '私聊内容');
+    assert.match(state().dingTurns.at(-1).receipt, /未执行/);
+    assert.equal(state().chatCue, null);
+    assert.equal(env.ctx.chat[0].mes, floor);
+    assert.equal(calls.length, before + 1);
+    delete plan.finishReason;
 });
 
 await test('无需预设宏，只在匹配的主请求投送；空停止保留，成功后撤下', async () => {

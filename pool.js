@@ -115,7 +115,7 @@ export async function buildPool(options) {
             const body = pool.source.text + (lore.text ? '\n\n【角色相关世界书】\n' + lore.text : '')
                 + '\n\n【本局偏好】\n' + H.cut(state.tone, 2000) + '\n【已有纸条，不要重复】\n' + H.cut(existing, 18000);
             const reply = await ask(j, 'chime', poolBuildPrompt(quotas), body, {
-                timeout: config.poolTimeout, maxTokens: Math.min(32000, requested * (SLIP_MAX * 3) + 1500), allowPartial: true,
+                timeout: config.poolTimeout, allowPartial: true,
             });
             const cards = parseShortSlips(reply.content, pool, quotas, reply.truncated);
             if (!cards.length) throw Error('本次未收到有效的新纸条（格式错误、超长或重复）；原有卡池保留，未自动重试');

@@ -60,7 +60,7 @@ function parseChoice(data, allowPartial, extracted) {
     const message = choice?.message || {};
     const finishReason = String(choice?.finish_reason || data?.stop_reason || data?.candidates?.[0]?.finishReason || '');
     const truncated = /^(?:length|max_tokens|max_output_tokens)$/i.test(finishReason);
-    if (truncated && !allowPartial) throw Error('咕叽扭蛋输出被截断，请调整模型或提示词');
+    if (truncated && !allowPartial) throw Error('接口返回了输出截断标记，本次未自动重试。');
     let content = message.content ?? extracted;
     if (Array.isArray(content)) content = content.filter(x => x && x.type === 'text' && !x.thought).map(x => x.text).join('\n');
     if (typeof content === 'string' && content.trim()) {
@@ -113,7 +113,6 @@ export async function callModel(conn, prompt, body, options) {
         messages: [{ role: 'system', content: prompt }, { role: 'user', content: body }],
         stream: false,
         temperature: typeof options.temperature === 'number' ? options.temperature : 0.95,
-        max_tokens: options.maxTokens || 1800,
     };
     const ctrl = new AbortController();
     const onAbort = () => ctrl.abort();

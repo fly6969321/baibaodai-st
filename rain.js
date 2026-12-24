@@ -179,7 +179,7 @@ async function generateRainBatch(s, ms, job, previous) {
     let response;
     job.rainRoll = { tags };
     notify();
-    try { response = await ask(job, 'rain', instructions, input, { maxTokens: 800 + o.count * 320 }); }
+    try { response = await ask(job, 'rain', instructions, input); }
     finally { delete job.rainRoll; notify(); }
     let result;
     try { result = JSON.parse(response.content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')); } catch {}

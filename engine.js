@@ -16,7 +16,7 @@ import { setRainMode, saveRainOptions, rainOptions, writeRain, rerollRain, settl
 
 import { cardRecords, archiveCurrent, loadCardRecords } from './card-records.js';
 
-export const VERSION = '0.8.29';
+export const VERSION = '0.8.30';
 
 const prepared = new Map(), terminal = new Set();
 let bootPromise = null;
@@ -51,7 +51,7 @@ async function draw(s, round, ms, job, preview) {
     if (usesPool(s)) return drawPool(s, round, ms, job, preview);
     let body = await buildContext(job, ms, s);
     body += '\n\n请生成 ' + config.chimeCandidates + ' 条不同方向的候选；无法贴合时返回不介入。';
-    const reply = await ask(job, 'chime', config.chimePrompt, body, {});
+    const reply = await ask(job, 'chime', config.chimePrompt, body);
     const result = parseCards(reply.content, s, reply.fromReasoning);
     if (preview) return { ok: true, preview: true, cards: result.cards, reason: result.reason };
     await change(next => {
@@ -72,11 +72,10 @@ async function coordinator(s, round, ms, job, extra) {
     let body = await buildContext(job, ms, s);
     const usedExtra = extra === undefined ? s.coordExtra : extra;
     if (usedExtra) body = '【用户一次性补充｜优先处理，不覆盖角色事实】\n' + H.cut(usedExtra, 2000) + '\n\n' + body;
-    const reply = await ask(job, 'coord', config.coordPreset, body, {});
+    const reply = await ask(job, 'coord', config.coordPreset, body);
     if (reply.fromReasoning) throw Error('弹幕叽只返回了推理内容，已保留原有安排');
-    let text = H.safeText(reply.content, 1200);
+    const text = H.safeText(reply.content);
     if (!text) throw Error('弹幕叽返回空内容');
-    if (Array.from(text).length > 350) text = Array.from(text).slice(0, 349).join('') + '…';
     await change(next => {
         if (next.revision !== s.revision || next.chatCue?.id !== s.chatCue?.id) throw Error('弹幕叽期间状态已变化，未覆盖新状态');
         next.coordText = text; next.coordAt = round;

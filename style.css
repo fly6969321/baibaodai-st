@@ -578,7 +578,7 @@ label.dr-sw input { width: 17px; height: 17px; accent-color: var(--dr-accent); f
 .dr-bird {
   display: inline-block; flex: none; width: 1em; height: 1em;
   font-size: 28px; pointer-events: none;
-  background: url("./icon.png?v=0.8.29") center / contain no-repeat;
+  background: url("./icon.png?v=0.8.30") center / contain no-repeat;
 }
 #dr-ball .dr-bird { font-size: 36px; }
 #dr-panel { width: 492px; border-radius: 22px; }

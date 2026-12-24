@@ -321,6 +321,7 @@ async function runTurn(env, type, opts) {
     const r = await env.engine.app.writeRainNow(env.host.chatKey());
     T.ok('直连成功就用直连', r.ok, r.reason);
     T.ok('请求打到中转站', globalThis.fetch.calls.some(c => c.url === 'https://relay.test/v1/chat/completions'));
+    T.ok('捣蛋叽不再根据条数限制输出', !Object.hasOwn(env.calls.at(-1).body, 'max_tokens'));
     T.ok('没走后端', !globalThis.fetch.calls.some(c => c.url.indexOf('/api/backends/') === 0));
 
     const env2 = await boot({ cfg: { poolUseContext: true, chimeN: 1 }, state: pooledState({ lastDrawAt: 0 }), plan: { corsBlocked: true, reply: '{"text":"寄信人留下了两种不同的署名。"}' } });
@@ -378,6 +379,7 @@ for (const refill of [false, true]) {
     T.group('建池');
     const r = await env.engine.app.buildPool({ confirmed: true });
     T.ok('建池成功', r.ok, r.reason);
+    T.ok('建池请求不设输出上限', !Object.hasOwn(env.calls.at(-1).body, 'max_tokens'));
     const cards = env.state.readState().pool.cards;
     T.eq('只收下合规的两条', cards.length, 2);
     T.eq('分类正确', cards.map(c => c.category), ['plot', 'emotion']);
@@ -458,6 +460,27 @@ for (const refill of [false, true]) {
 }
 
 // ── 18. 弹幕叽 ────────────────────────────────────────────
+{
+    T.group('弹幕叽输出完整性');
+    const longText = '【顺场】先听他说完。'.repeat(160) + '【本轮重点】留在这里。';
+    const env = await boot({ plan: { reply: longText, corsBlocked: true } });
+    const prompt = env.cfg.getDefaultPrompts().coordPreset;
+    const old = prompt.replace('无需介入的栏目', '全文不超过350字；无需介入的栏目');
+    T.ok('内置提示词不限制字数', !prompt.includes('350'));
+    T.eq('自动迁移原版调度词', env.cfg.normalizeCfg({ coordPreset: old }).coordPreset, prompt);
+    T.eq('自写的字数要求原样保留', env.cfg.normalizeCfg({ coordPreset: old + '自己添加' }).coordPreset, old + '自己添加');
+    const edited = prompt + '全文不超过350字；';
+    T.eq('末尾自行追加同样的句子也视为定制', env.cfg.normalizeCfg({ coordPreset: edited }).coordPreset, edited);
+    const result = await env.engine.app.runCoordinator();
+    T.ok('长调度成功', result.ok, result.reason);
+    T.eq('完整显示调度', result.text, longText);
+    T.eq('完整保存调度', env.state.readState().coordLog.at(-1)?.text, longText);
+    T.ok('完整注入正文', vars(env).director_coord_context?.endsWith(longText));
+    T.eq('覆盖直连与酒馆后端', env.calls.length, 2);
+    T.ok('两条链路都没有输出上限', env.calls.every(c => !Object.hasOwn(c.body, 'max_tokens')));
+    await env.engine.app.runCoordinator();
+    T.ok('验收能看到上一次调度末尾', env.calls.at(-1).body.messages[1].content.includes(longText));
+}
 {
     T.group('弹幕叽空正文保护');
     const env = await boot({ plan: { contentEmpty: true, reasoning: '仅有思考草稿' } });

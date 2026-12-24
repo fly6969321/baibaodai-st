@@ -56,7 +56,7 @@ function parseAnswer(raw) {
     if (data === null || typeof data !== 'object' || Array.isArray(data)) return { reply: typeof data === 'string' ? data : text };
     if (typeof data.reply !== 'string' || !data.reply.trim()) throw Error('弹幕叽没有返回有效答复');
     const d = data.direction, e = data.edit;
-    if (d != null && (typeof d.text !== 'string' || d.text.length > 1200 || !['once', 'ongoing'].includes(d.scope))) throw Error('幕后指令格式无效');
+    if (d != null && (typeof d.text !== 'string' || !['once', 'ongoing'].includes(d.scope))) throw Error('幕后指令格式无效');
     if (e != null && (!Number.isSafeInteger(e.floor) || e.floor < 0 || typeof e.from !== 'string' || !e.from || typeof e.to !== 'string')) throw Error('改楼指令格式无效');
     return { reply: data.reply.trim(), direction: d, edit: e };
 }
@@ -126,9 +126,11 @@ export async function sendDingChat(request, expectedChat, generating) {
             recentFloors: nearby.slice(-10).map(m => ({ floor: m.index, who: m.name, text: H.cut(m.text, 1000) })),
             referencedFloors: Array.from(targets.values(), m => ({ floor: m.index, text: m.original })),
             privateConversation: history, playerMessage: message });
-        const answer = await ask(job, 'chat', CHAT_PROMPT, body, { maxTokens: 4000 });
+        const answer = await ask(job, 'chat', CHAT_PROMPT, body, { allowPartial: true });
         if (answer.fromReasoning) throw Error('聊天模型没有返回最终答复，请重试或更换模型');
-        const result = parseAnswer(answer.content);
+        const parsed = parseAnswer(answer.content);
+        // Keep readable text, but never execute an edit or cue from an interrupted response.
+        const result = answer.truncated ? { reply: parsed.reply } : parsed;
         await serial(async () => {
             await guard(job);
             const previous = readState(), s = H.clone(previous);
@@ -144,13 +146,14 @@ export async function sendDingChat(request, expectedChat, generating) {
             }
             if (result.direction) {
                 if (result.direction.text && H.ctx().mainApi !== 'openai') throw Error('剧情注入需要酒馆的对话补全模式');
-                const text = H.safeText(result.direction.text, 1200);
+                const text = H.safeText(result.direction.text);
                 if (result.direction.text.trim() && !text) throw Error('剧情指令内容为空');
                 s.chatCue = text ? { text, scope: result.direction.scope, id: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2) } : null;
                 s.coordText = '';
                 notes.push(text ? (s.chatCue.scope === 'once' ? '已安排下一次回复' : '已更新持续剧情安排') + '：' + text : '已撤下剧情安排');
             }
-            const receipt = result.unapplied ? '仅显示回复，本次未执行剧情操作。' : notes.join('\n');
+            const receipt = answer.truncated ? '接口提前结束，已保留收到的回复，未执行剧情操作。'
+                : result.unapplied ? '仅显示回复，本次未执行剧情操作。' : notes.join('\n');
             const turn = { id: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), at: Date.now(), user: message, assistant: result.reply, receipt };
             (s.dingTurns ||= []).push(turn);
             // Keep private chat replies independent of the pool selection revision.

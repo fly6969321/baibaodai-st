@@ -219,7 +219,7 @@ export function poolPrompt(cards, faded = false) {
 
 export function coordText(s) {
     if (!isOn('coord') || s.chatCue || !s.coordText) return '';
-    return '【幕后弹幕叽｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText, 1200);
+    return '【幕后弹幕叽｜执行建议而非已发生事实】\n不展示此调度，不替用户做决定；不得覆盖既有设定与用户选择。\n' + H.safeText(s.coordText);
 }
 
 // 值没变不写，免得每次刷新都触发一次聊天存盘
